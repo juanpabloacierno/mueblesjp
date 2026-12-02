@@ -182,6 +182,14 @@ npm run build      # versión para publicar, en dist/
 npm run build:single  # un único index.html autocontenido, en dist-single/
 ```
 
+## Estadísticas de visitas
+
+El sitio publicado puede anotar cada visita en una planilla de Google Sheets: fecha, un código
+de visitante al azar, si es su primera visita, dispositivo, navegador, idioma, zona horaria y de
+qué sitio viene. No guarda IP, nombres ni correos, y no cuenta a quien tiene activado "No
+rastrear". Está apagado hasta que configures la planilla: los pasos y el script están en
+[`google-sheets/LEEME.md`](google-sheets/LEEME.md).
+
 ## Código
 
 - `src/lib/shelf.ts`: geometría de la estantería, piezas, posiciones, herrajes y avisos.

@@ -28,6 +28,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # URL de la planilla de visitas (Settings → Secrets and variables → Actions → Variables).
+          # Si no está, el sitio no registra visitas. Ver google-sheets/LEEME.md.
+          VITE_VISITAS_URL: ${{ vars.VISITAS_URL }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

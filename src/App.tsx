@@ -21,6 +21,7 @@ import { loadState, parseState, saveState, type AppState } from './lib/storage';
 import type { Warning } from './lib/types';
 import { LANGS, loadLang, saveLang, setLang, tr, type Lang } from './lib/i18n';
 import { applyTheme, loadTheme, saveTheme, type Theme } from './lib/theme';
+import { registerVisit, visitsEnabled } from './lib/visits';
 
 type Tab = 'medidas' | 'plano' | '3d' | 'despiece' | 'placas' | 'compras' | 'armado';
 
@@ -102,6 +103,9 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => saveState(state), [state]);
+
+  // Cuenta la visita (anónima) si el sitio tiene una planilla configurada.
+  useEffect(() => registerVisit(), []);
 
   // Antes que los efectos de los hijos: la vista 3D lee los colores de la página al repintarse.
   useLayoutEffect(() => {
@@ -332,6 +336,14 @@ export default function App() {
                       <strong>{tr('Eliminar este mueble', 'Delete this unit')}</strong>
                       <span>{tr('Te pide confirmación', 'Asks for confirmation')}</span>
                     </button>
+                  )}
+                  {visitsEnabled && (
+                    <p className="popover-note">
+                      {tr(
+                        'Este sitio cuenta las visitas de forma anónima (dispositivo, idioma y zona horaria), sin guardar datos personales.',
+                        'This site counts visits anonymously (device, language and time zone), without storing personal data.',
+                      )}
+                    </p>
                   )}
                 </div>
               )}

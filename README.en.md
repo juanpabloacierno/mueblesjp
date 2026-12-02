@@ -183,6 +183,14 @@ npm run build      # production build, in dist/
 npm run build:single  # a single self-contained index.html, in dist-single/
 ```
 
+## Visit statistics
+
+The published site can log each visit to a Google Sheets spreadsheet: date, a random visitor
+code, whether it is their first visit, device, browser, language, time zone and the referring
+site. It stores no IP addresses, names or emails, and skips visitors with "Do Not Track" turned
+on. It stays off until you set up the spreadsheet: the steps (in Spanish) and the Apps Script are
+in [`google-sheets/LEEME.md`](google-sheets/LEEME.md).
+
 ## Code
 
 - `src/lib/shelf.ts`: unit geometry, pieces, positions, hardware and warnings.

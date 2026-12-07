@@ -70,6 +70,12 @@ export function HardwareIcon({ kind, size = 30 }: { kind: HardwareKind; size?: n
         </g>
       );
       break;
+    case 'pata':
+      body = <path {...common} d="M5.5 3.5h13v2.5h-13z M9 6h6v9H9z M12 15v2.5 M7.5 17.5h9l1 3h-11z" />;
+      break;
+    case 'tuerca':
+      body = <path {...common} d={`M6.5 4.5h11 M9 4.5v14.5h6V4.5 ${thread(7, 18)}`} />;
+      break;
   }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">

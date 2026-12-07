@@ -1,4 +1,5 @@
 import { finishFor, pieceGroup } from './catalog';
+import { legType } from './legs';
 import { resolveUnit } from './resolve';
 import { BAR_FRONT, BAR_SPACING, SHOE_ANGLE_DEG, TOPE_HEIGHT, slopeWidth } from './shoes';
 import type { Finish, ShelfUnit, ShelfUnitResult } from './types';
@@ -19,7 +20,8 @@ export interface SceneBox {
   w: number;
   h: number;
   d: number;
-  shape?: 'box' | 'cylinder';
+  /** `cylinder`: barra acostada a lo largo de x (diámetro `h`). `post`: cilindro parado (diámetro `w`). */
+  shape?: 'box' | 'cylinder' | 'post';
   /** Inclinación alrededor del eje x (estantes zapateros), en radianes; sube hacia atrás. */
   tilt?: number;
   /** Puerta con bisagras: lado de giro. Corrediza: corrimiento al abrir (mm en x). Cajón: recorrido. */
@@ -49,21 +51,32 @@ export function buildScene(input: ShelfUnit, r: ShelfUnitResult): SceneBox[] {
   const z0 = back === 'clavado' ? tb : 0; // trasera de la caja
   const zIB = D - r.interior.depth; // cara de atrás del interior (donde apoyan los estantes)
   const zh = unit.plinth.enabled ? unit.plinth.height : 0;
-  const sideH = unit.top === 'sobre' ? H - t : H;
+  // Con patas regulables la caja queda elevada.
+  const lift = r.legs?.height ?? 0;
+  const sideH = (unit.top === 'sobre' ? H - t : H) - lift;
   const Wi = r.interior.width;
   const caja = { z: z0, d: D - z0 };
 
   // --- Caja ---
-  add({ name: 'Lateral', finish: fin('Lateral'), x: 0, y: 0, ...caja, w: t, h: sideH });
-  add({ name: 'Lateral', finish: fin('Lateral'), x: W - t, y: 0, ...caja, w: t, h: sideH });
+  add({ name: 'Lateral', finish: fin('Lateral'), x: 0, y: lift, ...caja, w: t, h: sideH });
+  add({ name: 'Lateral', finish: fin('Lateral'), x: W - t, y: lift, ...caja, w: t, h: sideH });
   if (unit.top === 'entre') add({ name: 'Techo', finish: fin('Techo'), x: t, y: H - t, ...caja, w: Wi, h: t });
   else add({ name: 'Techo', finish: fin('Techo'), x: 0, y: H - t, ...caja, w: W, h: t });
   // Piso y zócalo por tramo (sin huecos para las piernas, uno solo de lateral a lateral).
-  for (const b of r.bases) add({ name: 'Piso', finish: fin('Piso'), x: b.x, y: zh, ...caja, w: b.w, h: t });
+  for (const b of r.bases) add({ name: 'Piso', finish: fin('Piso'), x: b.x, y: lift + zh, ...caja, w: b.w, h: t });
   if (unit.plinth.enabled) {
     for (const b of r.bases) {
       add({ name: 'Zócalo', finish: fin('Zócalo'), x: b.x, y: 0, z: D - unit.plinth.setback - t, w: b.w, h: zh, d: t });
       if (back !== 'clavado') add({ name: 'Zócalo trasero', finish: fin('Zócalo trasero'), x: b.x, y: 0, z: z0, w: b.w, h: zh, d: t });
+    }
+  }
+  // Patas: un pie ancho abajo y el cuerpo que se regula.
+  if (r.legs) {
+    const dia = legType(r.legs.model).diameter;
+    const foot = Math.min(10, lift / 4);
+    for (const p of r.legs.positions) {
+      add({ name: 'Pata', finish: 'metal', shape: 'post', x: p.x - dia * 0.7, y: 0, z: p.z - dia * 0.7, w: dia * 1.4, h: foot, d: dia * 1.4 });
+      add({ name: 'Pata', finish: 'metal', shape: 'post', x: p.x - dia / 2, y: foot, z: p.z - dia / 2, w: dia, h: lift - foot, d: dia });
     }
   }
 
@@ -73,7 +86,7 @@ export function buildScene(input: ShelfUnit, r: ShelfUnitResult): SceneBox[] {
     if (back === 'clavado') {
       const left = b.from === 0 ? 0 : r.dividers[b.from - 1].left;
       const right = b.to === n - 1 ? W : r.dividers[b.to].left + t;
-      add({ name: 'Fondo', finish: 'fondo', x: left + 1, y: 1, z: 0, w: right - left - 2, h: H - 2, d: tb });
+      add({ name: 'Fondo', finish: 'fondo', x: left + 1, y: lift + 1, z: 0, w: right - left - 2, h: H - lift - 2, d: tb });
     } else if (back === 'ranurado') {
       const g = unit.back.grooveDepth - 1;
       add({ name: 'Fondo', finish: 'fondo', x: b.x - g, y: r.interior.baseY - g, z: unit.back.grooveOffset, w: b.w + 2 * g, h: r.interior.height + 2 * g, d: tb });
@@ -86,7 +99,7 @@ export function buildScene(input: ShelfUnit, r: ShelfUnitResult): SceneBox[] {
   const colH = r.columnsTop - r.interior.baseY;
   for (const dv of r.dividers) {
     // Junto a un hueco para las piernas el divisor es un costado que llega al suelo.
-    if (dv.full) add({ name: 'Lateral interior', finish: fin('Lateral interior'), x: dv.left, y: 0, ...caja, w: t, h: r.columnsTop });
+    if (dv.full) add({ name: 'Lateral interior', finish: fin('Lateral interior'), x: dv.left, y: lift, ...caja, w: t, h: r.columnsTop - lift });
     else add({ name: 'Divisor', finish: fin('Divisor'), x: dv.left, y: r.interior.baseY, z: divZ, w: t, h: colH, d: divDepth });
   }
   // Faldón: atrás de cada hueco para las piernas, debajo de la tapa.

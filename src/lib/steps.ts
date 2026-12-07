@@ -3,6 +3,7 @@ import { CUP_EDGE_DISTANCE, PLATE_FRONT_DISTANCE } from './doors';
 import { mm } from './format';
 import { resolveUnit } from './resolve';
 import { screwsPerJoint } from './shelf';
+import { legType } from './legs';
 import { tr } from './i18n';
 import { BAR_FRONT, BAR_SPACING, TOPE_HEIGHT } from './shoes';
 import type { ShelfUnit, ShelfUnitResult } from './types';
@@ -118,6 +119,39 @@ export function buildSteps(input: ShelfUnit, result: ShelfUnitResult, summary: S
     detail: tr(`Con las piezas acostadas es mucho más fácil. Haz ${list(holes)}.`, `It's much easier with the pieces lying flat. Drill ${list(holes)}.`),
   });
 
+  // Patas regulables: se atornillan por debajo con el mueble acostado (o antes de armar, si va de pie).
+  const legs = result.legs;
+  let legsStep: Step | null = null;
+  if (legs) {
+    const count = legs.positions.length;
+    const threaded = legType(legs.model).fixing === 'rosca';
+    const how = threaded
+      ? tr(
+          `haz un agujero de 10 mm en cada marca, mete una tuerca de inserción M8 y enrosca los ${count} niveladores`,
+          `drill a 10 mm hole at each mark, fit an M8 threaded insert and screw in the ${count} levelers`,
+        )
+      : tr(`atornilla las ${count} patas en las marcas, con 4 tornillos 3,5 × 16 cada una`, `screw the ${count} legs on at the marks, with four 3.5 × 16 screws each`);
+    const level = tr(
+      `Ya de pie, gira el pie de cada pata hasta que el mueble quede nivelado y a ${mm(legs.height)} mm del suelo. Revisa con el nivel de frente y de costado.`,
+      `Once upright, turn each leg's foot until the unit is level and ${mm(legs.height)} mm off the floor. Check with the level front to back and side to side.`,
+    );
+    legsStep = {
+      key: 'patas',
+      title: tr('Coloca las patas', 'Fit the legs'),
+      detail: tooTall
+        ? tr(
+            `Como la caja se arma de pie, empieza por las patas: con el piso boca abajo, ${how} (la tabla Patas regulables dice dónde va cada una). ${level}`,
+            `Since the carcass is assembled upright, start with the legs: with the bottom panel upside down, ${how} (the Adjustable legs table shows where each one goes). ${level}`,
+          )
+        : tr(
+            `Con el mueble acostado, marca por debajo dónde va cada pata (la tabla Patas regulables lo dice) y ${how}. ${level}`,
+            `With the unit lying down, mark underneath where each leg goes (the Adjustable legs table shows it) and ${how}. ${level}`,
+          ),
+    };
+  }
+  // Si la caja se arma de pie, las patas van antes que nada.
+  if (legsStep && tooTall) steps.push(legsStep);
+
   const box = [
     tr('el piso', 'the bottom'),
     ...(unit.plinth.enabled ? [tr('el zócalo', 'the plinth')] : []),
@@ -187,14 +221,21 @@ export function buildSteps(input: ShelfUnit, result: ShelfUnitResult, summary: S
     });
   }
 
+  if (legsStep && !tooTall) steps.push(legsStep);
+
   if (H > 1200 && !tooTall) {
     steps.push({
       key: 'parar',
       title: tr('Pon el mueble de pie', 'Stand the unit up'),
-      detail: tr(
-        `Para ponerlo de pie ya armado hacen falta ${mm(result.diagonal)} mm de altura libre. Levántalo entre dos personas, apoyando primero la base.`,
-        `To stand it up once assembled you need ${mm(result.diagonal)} mm of clear height. Lift it with two people, resting the base on the floor first.`,
-      ),
+      detail: legs
+        ? tr(
+            `Para ponerlo de pie ya armado hacen falta ${mm(result.diagonal)} mm de altura libre. Levántalo entre dos personas, sin arrastrarlo ni apoyar el peso de costado sobre las patas.`,
+            `To stand it up once assembled you need ${mm(result.diagonal)} mm of clear height. Lift it with two people, without dragging it or putting sideways weight on the legs.`,
+          )
+        : tr(
+            `Para ponerlo de pie ya armado hacen falta ${mm(result.diagonal)} mm de altura libre. Levántalo entre dos personas, apoyando primero la base.`,
+            `To stand it up once assembled you need ${mm(result.diagonal)} mm of clear height. Lift it with two people, resting the base on the floor first.`,
+          ),
     });
   }
 

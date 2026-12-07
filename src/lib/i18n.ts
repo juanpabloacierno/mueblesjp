@@ -94,6 +94,7 @@ const PIECES: Record<string, [es: string, en: string]> = {
   'Frente y contrafrente de cajón': ['', 'Drawer box front and back'],
   'Fondo de cajón': ['', 'Drawer bottom'],
   Tirador: ['', 'Handle'],
+  Pata: ['Pata regulable', 'Adjustable leg'],
 };
 
 /** Nombre de una pieza para mostrar, en el idioma activo. */

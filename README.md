@@ -73,8 +73,16 @@ Cargas las medidas del mueble (o del hueco, si va empotrado) y la app te da:
   tableros pegados con cola y atornillados desde abajo) para que no se comben con peso.
   El despiece pide las dos capas, el plano y el 3D los dibujan con su espesor real, y el
   armado y la lista de compras suman la cola y los tornillos que unen las capas.
+- **Patas regulables**: la base del mueble puede ser zócalo, patas regulables o directo al
+  suelo. Eliges el tipo de pata (niveladores M8, plásticas de 100 o 150 mm, metálicas de
+  100 mm u otra) y el alto al que quedan reguladas. Ese alto entra en las medidas: el alto
+  total del mueble incluye las patas, así que los laterales, los divisores y el fondo salen
+  más cortos y el piso queda elevado. El plano dibuja las patas con su cota y dice dónde va
+  cada una; las marcas para estantes, bisagras y correderas se miden desde abajo del
+  lateral. El armado suma el paso para colocarlas y nivelarlas, y la lista de compras, las
+  patas con sus tornillos (o tuercas de inserción para los niveladores).
 - **Avisos**: estantes demasiado largos que se van a combar (y si conviene hacerlos
-  dobles), muebles altos que hay que fijar a la pared, piezas que no caben en el tablero, etc.
+  dobles), patas reguladas fuera de su rango, muebles altos que hay que fijar a la pared, piezas que no caben en el tablero, etc.
 
 Los muebles se guardan solos en el navegador. Desde el menú **⋯** puedes duplicarlos,
 borrarlos o descargar un respaldo `.json` para pasarlos a otra computadora.
@@ -85,15 +93,16 @@ Todas las medidas son en milímetros.
 
 | Pieza | Medida |
 | --- | --- |
-| Laterales | Alto total (menos un espesor si el techo va **sobre** los laterales) × profundidad del mueble |
+| Laterales | Alto total (menos un espesor si el techo va **sobre** los laterales, y menos el alto de las patas) × profundidad del mueble |
 | Techo | Entre laterales: ancho − 2 espesores. Sobre laterales: ancho total |
 | Piso | Ancho − 2 espesores. Con zócalo queda elevado a la altura del zócalo |
 | Zócalo | Ancho − 2 espesores × alto del zócalo |
+| Patas regulables | No llevan zócalo: la caja apoya a la altura de las patas. Dos filas (a 60 mm del frente y 50 mm de la trasera de la caja), a 50 mm de cada costado y cada 700 mm como mucho; dos más bajo cada costado suelto de un escritorio |
 | Divisores | Alto interior (de piso a techo) |
 | Estantes fijos | Espacio libre de la columna |
 | Estantes móviles | Espacio libre de la columna − holgura (2 mm por defecto) |
 | Estantes dobles | 2 capas iguales por estante (fijo o móvil); el estante ocupa 2 espesores de alto |
-| Fondo clavado | Ancho − 2 × alto − 2 (queda 1 mm adentro de cada borde) |
+| Fondo clavado | Ancho − 2 × alto de la caja − 2 (queda 1 mm adentro de cada borde) |
 | Fondo en ranura | Espacio libre interior + 2 × (profundidad de ranura − 1) en cada sentido |
 | Puerta superpuesta | Tapa el lateral entero y medio divisor: ancho cubierto ÷ puertas − holgura (3 mm) |
 | Puerta embutida | (Espacio libre de la columna − holguras) ÷ puertas; alto libre − 2 holguras |

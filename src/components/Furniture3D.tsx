@@ -276,13 +276,15 @@ export default function Furniture3D({ unit, result, theme }: Props) {
       if (b.shape === 'cylinder') {
         geom = new THREE.CylinderGeometry(b.h / 2, b.h / 2, b.w, 20);
         geom.rotateZ(Math.PI / 2);
+      } else if (b.shape === 'post') {
+        geom = new THREE.CylinderGeometry(b.w / 2, b.w / 2, b.h, 20);
       } else {
         geom = new THREE.BoxGeometry(b.w, b.h, b.d);
       }
       const mesh = new THREE.Mesh(geom, materialOf(b.finish, vertical));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      if (b.shape !== 'cylinder') mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), edgeMat));
+      if (!b.shape || b.shape === 'box') mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), edgeMat));
       const cx = b.x + b.w / 2;
       const cy = b.y + b.h / 2;
       const cz = b.z + b.d / 2;

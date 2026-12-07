@@ -3,6 +3,7 @@ import type { ShelfUnit } from './types';
 /**
  * Medidas reales del mueble. En un empotrado salen del hueco menos las holguras.
  * Con un hueco para las piernas no hay maletero ni corredizas, y ese hueco no lleva puertas.
+ * Con patas regulables no hay zócalo: el mueble se apoya en las patas.
  * Se puede aplicar varias veces sin cambiar el resultado.
  */
 export function resolveUnit(unit: ShelfUnit): ShelfUnit {
@@ -10,6 +11,9 @@ export function resolveUnit(unit: ShelfUnit): ShelfUnit {
   const n = unit.niche;
   if (n.enabled) {
     out = { ...out, width: n.width - 2 * n.sideGap, height: n.height - n.topGap, depth: n.depth - n.backGap };
+  }
+  if (unit.legs?.enabled && unit.plinth.enabled) {
+    out = { ...out, plinth: { ...unit.plinth, enabled: false } };
   }
   if (unit.columns.some((c) => c.knee)) {
     const doors = unit.doors.type === 'corrediza' ? { ...unit.doors, type: 'ninguna' as const } : unit.doors;

@@ -175,6 +175,16 @@ export interface ModestySpec {
   height: number;
 }
 
+/** Patas regulables de la base (ver `legs.ts`). */
+export type LegModel = 'nivelador' | 'plastica-100' | 'plastica-150' | 'metalica-100' | 'otra';
+
+export interface LegsSpec {
+  enabled: boolean;
+  model: LegModel;
+  /** Alto al que se regulan: del suelo a la cara de abajo del mueble. Suma al alto total. */
+  height: number;
+}
+
 export interface ShelfUnit {
   kind: FurnitureKind;
   id: string;
@@ -185,6 +195,8 @@ export interface ShelfUnit {
   depth: number;
   top: TopMode;
   plinth: { enabled: boolean; height: number; setback: number };
+  /** Patas regulables: la caja queda elevada sobre ellas (no van junto con el zócalo). */
+  legs: LegsSpec;
   back: { mode: BackMode; grooveDepth: number; grooveOffset: number };
   /** Si es verdadero, todas las columnas usan los estantes de la primera. */
   sameShelves: boolean;
@@ -472,6 +484,17 @@ export interface FastenerCounts {
   backNails: number;
   /** Tornillos cortos que unen las dos capas de los estantes dobles. */
   laminationScrews: number;
+  /** Tornillos que fijan las patas (los de su base, o los de las tuercas de inserción). */
+  legScrews: number;
+}
+
+/** Patas regulables calculadas. */
+export interface LegsResult {
+  model: LegModel;
+  /** Alto al que se regulan (del suelo a la cara de abajo del mueble). */
+  height: number;
+  /** Centro de cada pata: x desde el borde exterior izquierdo, z desde la cara de atrás. */
+  positions: { x: number; z: number }[];
 }
 
 export interface ShelfUnitResult {
@@ -487,6 +510,8 @@ export interface ShelfUnitResult {
   interior: { width: number; height: number; depth: number; baseY: number; topY: number };
   /** Techo de la zona de columnas: cara de abajo del estante maletero, o del techo. */
   columnsTop: number;
+  /** Patas regulables (`null` si no lleva). */
+  legs: LegsResult | null;
   maletero: { shelfBottom: number; shelfTop: number; height: number } | null;
   /** Diagonal del lateral: alto libre que hace falta para parar el mueble armado. */
   diagonal: number;

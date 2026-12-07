@@ -9,7 +9,8 @@ import { resolveUnit } from '../lib/resolve';
 import { TEMPLATES, applyTemplate, type TemplateKey } from '../lib/templates';
 import { autoShoeLevels } from '../lib/shoes';
 import { maxShelfSpan } from '../lib/shelf';
-import type { ColumnSpec, CompartmentFill, DoorSpec, DrawerSizing, DrawerSpec, ShelfUnit, ShelfUnitResult, ShoeRackStyle } from '../lib/types';
+import { LEG_TYPES, legLabel, legRange, legType } from '../lib/legs';
+import type { ColumnSpec, CompartmentFill, DoorSpec, DrawerSizing, DrawerSpec, LegModel, ShelfUnit, ShelfUnitResult, ShoeRackStyle } from '../lib/types';
 import { NumberField, Segmented, Stepper, Switch, TextField } from './ui';
 
 export type Updater = (fn: (draft: ShelfUnit) => void) => void;
@@ -22,6 +23,92 @@ interface Props {
   result: ShelfUnitResult;
   update: Updater;
   onSaveDefaults: () => void;
+}
+
+type BaseKind = 'zocalo' | 'patas' | 'suelo';
+
+/** Base del mueble: zócalo, patas regulables o directo en el suelo. */
+function BaseField({ unit, result, update, allKnee }: { unit: ShelfUnit; result: ShelfUnitResult; update: Updater; allKnee: boolean }) {
+  const value: BaseKind = unit.legs.enabled ? 'patas' : unit.plinth.enabled && !allKnee ? 'zocalo' : 'suelo';
+  const set = (v: BaseKind) =>
+    update((d) => {
+      d.legs.enabled = v === 'patas';
+      d.plinth.enabled = v === 'zocalo';
+    });
+  const options: { value: BaseKind; label: string }[] = [
+    ...(allKnee ? [] : [{ value: 'zocalo' as const, label: tr('Zócalo', 'Plinth') }]),
+    { value: 'patas', label: tr('Patas regulables', 'Adjustable legs') },
+    { value: 'suelo', label: tr('Directo al suelo', 'Straight on the floor') },
+  ];
+  const legs = unit.legs;
+  const type = legType(legs.model);
+  const range = legRange(legs.model);
+  const outOfRange = type.min !== null && type.max !== null && (legs.height < type.min || legs.height > type.max);
+  return (
+    <>
+      <Segmented
+        label={tr('Base', 'Base')}
+        value={value}
+        onChange={set}
+        options={options}
+        hint={
+          value === 'zocalo'
+            ? tr('El piso queda elevado sobre un zócalo de melamina.', 'The bottom panel sits raised on a melamine plinth.')
+            : value === 'patas'
+              ? tr(
+                  'La caja se apoya en patas que se regulan para nivelarla. El alto total incluye las patas: la caja es más baja.',
+                  'The box stands on legs you adjust to level it. The overall height includes the legs, so the box is shorter.',
+                )
+              : tr('Los laterales y el piso apoyan directo en el suelo.', 'The sides and bottom panel rest straight on the floor.')
+        }
+      />
+      {legs.enabled && (
+        <>
+          <div className="field">
+            <label className="field-label" htmlFor="f-legs-model">
+              {tr('Tipo de pata', 'Leg type')}
+            </label>
+            <select
+              id="f-legs-model"
+              className="input"
+              value={legs.model}
+              onChange={(e) => {
+                const model = e.target.value as LegModel;
+                const next = legType(model);
+                update((d) => {
+                  d.legs.model = model;
+                  // Si el alto no entra en el rango de la nueva pata, va el sugerido.
+                  if (next.min !== null && next.max !== null && (d.legs.height < next.min || d.legs.height > next.max)) d.legs.height = next.suggested;
+                });
+              }}
+            >
+              {LEG_TYPES.map((l) => (
+                <option key={l.key} value={l.key}>
+                  {legLabel(l.key)}
+                </option>
+              ))}
+            </select>
+            {range && <span className="field-hint">{range.charAt(0).toUpperCase() + range.slice(1)}.</span>}
+          </div>
+          <NumberField
+            id="f-legs-h"
+            label={tr('Alto de las patas', 'Leg height')}
+            value={legs.height}
+            min={1}
+            onChange={(v) => v !== null && v > 0 && update((d) => void (d.legs.height = v))}
+            hint={
+              outOfRange
+                ? tr(`Fuera del rango de esta pata (${range}).`, `Outside this leg's range (${range}).`)
+                : tr(
+                    `Del suelo a la base del mueble, ya reguladas. La caja queda de ${mm(unit.height - legs.height)} mm de alto${result.legs ? ` sobre ${result.legs.positions.length} patas` : ''}.`,
+                    `From the floor to the base of the unit, once adjusted. The box ends up ${mm(unit.height - legs.height)} mm high${result.legs ? ` on ${result.legs.positions.length} legs` : ''}.`,
+                  )
+            }
+          />
+        </>
+      )}
+    </>
+  );
 }
 
 function Section({ title, children, collapsible, defaultOpen = true, aside }: { title: string; children: ReactNode; collapsible?: boolean; defaultOpen?: boolean; aside?: ReactNode }) {
@@ -193,10 +280,8 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
             )}
           </span>
         )}
-        {!allKnee && (
-          <Switch id="f-plinth" label={tr('Zócalo (el piso queda elevado)', 'Plinth (raises the bottom)')} checked={unit.plinth.enabled} onChange={(v) => update((d) => void (d.plinth.enabled = v))} />
-        )}
-        {!allKnee && unit.plinth.enabled && (
+        <BaseField unit={unit} result={result} update={update} allKnee={allKnee} />
+        {!allKnee && unit.plinth.enabled && !unit.legs.enabled && (
           <div className="grid-2">
             <NumberField id="f-plinth-h" label={tr('Alto del zócalo', 'Plinth height')} value={unit.plinth.height} min={1} onChange={(v) => v !== null && update((d) => void (d.plinth.height = v))} />
             <NumberField id="f-plinth-s" label={tr('Retiro del frente', 'Front setback')} value={unit.plinth.setback} onChange={(v) => v !== null && update((d) => void (d.plinth.setback = v))} hint={tr('0 = al ras', '0 = flush')} />

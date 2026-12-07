@@ -1,7 +1,9 @@
-import { cutListCsv, cutListText, cutSize, edgeLabel, type MaterialPlan, type Summary } from '../lib/cutlist';
+import { useEffect, useRef, useState } from 'react';
+import { cutListCsv, cutListText, cutSize, edgeLabel, pieceKey, pieceLabel, type EditedPieces, type MaterialPlan, type Summary } from '../lib/cutlist';
 import { mm, num } from '../lib/format';
 import { pieceName, tr } from '../lib/i18n';
-import type { Piece, ShelfUnit } from '../lib/types';
+import type { Piece, PieceEdit, ShelfUnit } from '../lib/types';
+import type { Updater } from './ShelfForm';
 import { CopyButton, downloadFile, slug } from './ui';
 
 /** Dibujito de la pieza con los lados que llevan tapacanto marcados. */
@@ -23,7 +25,94 @@ export function EdgeIcon({ piece, size = 34 }: { piece: Piece; size?: number }) 
   );
 }
 
-function PieceTable({ plan }: { plan: MaterialPlan }) {
+/** Cambio a mano de una pieza: `null` vuelve a lo calculado. */
+type EditPiece = (piece: Piece, change: Partial<PieceEdit> | null) => void;
+
+/** Lo calculado, cuando la pieza se cambió a mano: "Calculado: 4 × Estante móvil". */
+function calculatedNote(p: Piece): string | null {
+  const qty = p.calcQty;
+  const name = p.label ? pieceName(p.name) : null;
+  if (qty === undefined && !name) return null;
+  if (qty !== undefined && name) return tr(`Calculado: ${qty} × ${name}`, `Calculated: ${qty} × ${name}`);
+  if (qty !== undefined) return tr(`Calculado: ${qty} u.`, `Calculated: ${qty} pcs`);
+  return tr(`Calculado: ${name}`, `Calculated: ${name}`);
+}
+
+function NameInput({ piece, onChange }: { piece: Piece; onChange: (name: string) => void }) {
+  const calc = pieceName(piece.name);
+  const shown = piece.label ?? calc;
+  const [text, setText] = useState(shown);
+  const focused = useRef(false);
+  // Si cambia desde afuera (volver a lo calculado, otro idioma), se refleja salvo mientras se escribe.
+  useEffect(() => {
+    if (!focused.current) setText(shown);
+  }, [shown]);
+  return (
+    <input
+      className="input piece-name-input"
+      type="text"
+      value={text}
+      placeholder={calc}
+      aria-label={tr(`Nombre de la pieza ${piece.code}`, `Name of piece ${piece.code}`)}
+      onFocus={() => (focused.current = true)}
+      onBlur={() => {
+        focused.current = false;
+        setText(shown);
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(e.target.value);
+      }}
+    />
+  );
+}
+
+const MAX_QTY = 999;
+
+function QtyInput({ piece, onChange }: { piece: Piece; onChange: (qty: number) => void }) {
+  const [text, setText] = useState(String(piece.qty));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(String(piece.qty));
+  }, [piece.qty]);
+  const step = (v: number) => {
+    const q = Math.max(0, Math.min(MAX_QTY, v));
+    setText(String(q));
+    onChange(q);
+  };
+  return (
+    <div className="stepper qty-edit" role="group" aria-label={tr(`Cantidad de la pieza ${piece.code}`, `Quantity of piece ${piece.code}`)}>
+      <button type="button" aria-label={tr('Una menos', 'One fewer')} disabled={piece.qty <= 0} onClick={() => step(piece.qty - 1)}>
+        −
+      </button>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={text}
+        aria-label={tr(`Cantidad de la pieza ${piece.code}`, `Quantity of piece ${piece.code}`)}
+        onFocus={(e) => {
+          focused.current = true;
+          e.target.select();
+        }}
+        onBlur={() => {
+          focused.current = false;
+          setText(String(piece.qty));
+        }}
+        onChange={(e) => {
+          const v = e.target.value;
+          setText(v);
+          const n = Number(v.trim());
+          if (v.trim() !== '' && Number.isInteger(n) && n >= 0) onChange(Math.min(MAX_QTY, n));
+        }}
+      />
+      <button type="button" aria-label={tr('Una más', 'One more')} disabled={piece.qty >= MAX_QTY} onClick={() => step(piece.qty + 1)}>
+        +
+      </button>
+    </div>
+  );
+}
+
+function PieceTable({ plan, editing, edit }: { plan: MaterialPlan; editing: boolean; edit: EditPiece }) {
   const isMel = plan.pieces[0]?.material === 'melamina';
   return (
     <>
@@ -34,7 +123,7 @@ function PieceTable({ plan }: { plan: MaterialPlan }) {
         </span>
       </div>
       <div className="table-wrap">
-        <table className="cut-table">
+        <table className={`cut-table ${editing ? 'is-editing' : ''}`}>
           <colgroup>
             <col className="c-code" />
             <col />
@@ -57,20 +146,40 @@ function PieceTable({ plan }: { plan: MaterialPlan }) {
             {plan.pieces.map((p) => {
               const size = cutSize(p, plan.material);
               const adjusted = size.length !== p.length || size.width !== p.width;
+              const calc = calculatedNote(p);
+              const notes = [
+                ...(p.qty === 0 ? [tr('No se corta', 'Not cut')] : []),
+                ...(calc ? [calc] : []),
+                ...p.notes,
+                ...(adjusted ? [tr(`Terminada: ${mm(p.length)} × ${mm(p.width)}`, `Finished: ${mm(p.length)} × ${mm(p.width)}`)] : []),
+              ];
               return (
-                <tr key={p.code}>
+                <tr key={p.code} className={`${p.qty === 0 ? 'is-skipped' : ''} ${calc ? 'is-edited' : ''}`.trim() || undefined}>
                   <td>
                     <span className="code">{p.code}</span>
                   </td>
                   <td>
-                    <span className="piece-name">{pieceName(p.name)}</span>
-                    {(p.notes.length > 0 || adjusted) && (
-                      <span className="piece-notes">
-                        {[...p.notes, ...(adjusted ? [tr(`Terminada: ${mm(p.length)} × ${mm(p.width)}`, `Finished: ${mm(p.length)} × ${mm(p.width)}`)] : [])].join(' · ')}
+                    {editing ? (
+                      <span className="name-edit">
+                        <NameInput piece={p} onChange={(name) => edit(p, { name })} />
+                        {calc && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            title={tr('Volver a lo calculado', 'Back to the calculated values')}
+                            aria-label={tr(`Volver a lo calculado en la pieza ${p.code}`, `Back to the calculated values for piece ${p.code}`)}
+                            onClick={() => edit(p, null)}
+                          >
+                            ↺
+                          </button>
+                        )}
                       </span>
+                    ) : (
+                      <span className="piece-name">{pieceLabel(p)}</span>
                     )}
+                    {notes.length > 0 && <span className="piece-notes">{notes.join(' · ')}</span>}
                   </td>
-                  <td className="n">{p.qty}</td>
+                  <td className="n">{editing ? <QtyInput piece={p} onChange={(qty) => edit(p, { qty })} /> : p.qty}</td>
                   <td className="n">{mm(size.length)}</td>
                   <td className="n">{mm(size.width)}</td>
                   <td>
@@ -96,13 +205,51 @@ function PieceTable({ plan }: { plan: MaterialPlan }) {
 interface Props {
   unit: ShelfUnit;
   summary: Summary;
-  pieces: Piece[];
+  /** Piezas calculadas con los cambios a mano. */
+  edits: EditedPieces;
+  update: Updater;
   notify: (msg: string) => void;
 }
 
-export function CutList({ unit, summary, pieces, notify }: Props) {
+export function CutList({ unit, summary, edits, update, notify }: Props) {
   const m = unit.material;
+  const [editing, setEditing] = useState(false);
+  const pieces = edits.pieces;
   if (pieces.length === 0) return <p className="empty-note">{tr('Corrige los errores de arriba para ver el despiece.', 'Fix the errors above to see the cut list.')}</p>;
+
+  // Guarda solo lo que difiere de lo calculado; si no queda nada, la pieza vuelve a lo calculado.
+  const edit: EditPiece = (piece, change) => {
+    const key = pieceKey(piece);
+    const calcQty = piece.calcQty ?? piece.qty;
+    const calcName = pieceName(piece.name);
+    update((d) => {
+      d.pieceEdits ??= {};
+      if (change === null) {
+        delete d.pieceEdits[key];
+        return;
+      }
+      const next: PieceEdit = { ...d.pieceEdits[key], ...change };
+      if (next.qty === undefined || next.qty === calcQty) delete next.qty;
+      if (!next.name?.trim() || next.name.trim() === calcName) delete next.name;
+      if (next.qty === undefined && next.name === undefined) delete d.pieceEdits[key];
+      else d.pieceEdits[key] = next;
+    });
+  };
+  const resetAll = () => {
+    update((d) => {
+      // Los cambios que ya no corresponden a ninguna pieza se conservan: se descartan aparte.
+      const stale = new Set(edits.stale);
+      d.pieceEdits = Object.fromEntries(Object.entries(d.pieceEdits ?? {}).filter(([k]) => stale.has(k)));
+    });
+    notify(tr('El despiece volvió a lo calculado', 'The cut list is back to the calculated values'));
+  };
+  const dropStale = () => {
+    update((d) => {
+      for (const k of edits.stale) delete d.pieceEdits?.[k];
+    });
+    notify(tr('Cambios descartados', 'Changes discarded'));
+  };
+
   return (
     <div className="card">
       <div className="card-title">
@@ -126,11 +273,68 @@ export function CutList({ unit, summary, pieces, notify }: Props) {
             </button>
           </>
         )}
+        <button type="button" className={`btn ${editing ? 'btn-primary' : ''}`} aria-pressed={editing} onClick={() => setEditing((v) => !v)}>
+          {editing ? (
+            tr('Listo', 'Done')
+          ) : (
+            <>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10.5 2.5l3 3L5.5 13.5H2.5v-3z M9 4l3 3" />
+              </svg>
+              {tr('Editar piezas', 'Edit pieces')}
+            </>
+          )}
+        </button>
       </div>
+      {(editing || edits.edited > 0 || edits.stale.length > 0) && (
+        <div className="edit-banner no-print" role="status">
+          {editing && (
+            <p>
+              {tr(
+                'Cambia la cantidad o el nombre de cualquier pieza. Los tableros, el tapacanto y la lista de compras se recalculan con estas cantidades. Con 0 la pieza no se corta.',
+                'Change the quantity or the name of any piece. The boards, edge banding and shopping list are recalculated with these quantities. With 0 the piece is not cut.',
+              )}
+            </p>
+          )}
+          {edits.edited > 0 && (
+            <p>
+              <span>
+                {edits.edited === 1
+                  ? tr('1 pieza cambiada a mano: los tableros ya usan la cantidad nueva.', '1 piece changed by hand: the boards already use the new quantity.')
+                  : tr(
+                      `${edits.edited} piezas cambiadas a mano: los tableros ya usan las cantidades nuevas.`,
+                      `${edits.edited} pieces changed by hand: the boards already use the new quantities.`,
+                    )}
+              </span>
+              <button type="button" className="btn btn-sm" onClick={resetAll}>
+                {tr('Volver a lo calculado', 'Back to calculated')}
+              </button>
+            </p>
+          )}
+          {edits.stale.length > 0 && (
+            <p>
+              <span>
+                {edits.stale.length === 1
+                  ? tr(
+                      'Un cambio guardado ya no coincide con ninguna pieza: cambiaron las medidas del mueble. Si las vuelves a poner, se aplica de nuevo.',
+                      'One saved change no longer matches any piece: the unit dimensions changed. If you set them back, it applies again.',
+                    )
+                  : tr(
+                      `${edits.stale.length} cambios guardados ya no coinciden con ninguna pieza: cambiaron las medidas del mueble. Si las vuelves a poner, se aplican de nuevo.`,
+                      `${edits.stale.length} saved changes no longer match any piece: the unit dimensions changed. If you set them back, they apply again.`,
+                    )}
+              </span>
+              <button type="button" className="btn btn-sm" onClick={dropStale}>
+                {tr('Descartar', 'Discard')}
+              </button>
+            </p>
+          )}
+        </div>
+      )}
       {summary.boards.map((b) => (
-        <PieceTable key={b.label} plan={b} />
+        <PieceTable key={b.label} plan={b} editing={editing} edit={edit} />
       ))}
-      {summary.fondo && <PieceTable plan={summary.fondo} />}
+      {summary.fondo && <PieceTable plan={summary.fondo} editing={editing} edit={edit} />}
       {summary.edgeMeters > 0 && (
         <p className="field-hint" style={{ margin: '14px 0 0' }}>
           {tr(

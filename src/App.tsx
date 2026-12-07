@@ -12,7 +12,7 @@ import type { CatalogBoard } from './lib/catalog';
 import { resolveUnit } from './lib/resolve';
 import { buildAssembly } from './lib/assembly';
 import { downloadFile } from './components/ui';
-import { summarize } from './lib/cutlist';
+import { applyPieceEdits, summarize } from './lib/cutlist';
 import { buildShoppingList, shoppingTotals } from './lib/shopping';
 import { PRESETS, PRESET_GROUPS, createFromPreset } from './lib/defaults';
 import { mm, money, newId, num } from './lib/format';
@@ -137,7 +137,11 @@ export default function App() {
   const built = useMemo(() => resolveUnit(unit), [unit]);
   // `lang` en las dependencias: los avisos, la lista de compras y los pasos se escriben en el idioma activo.
   const result = useMemo(() => computeShelfUnit(built), [built, lang]);
-  const summary = useMemo(() => summarize(built, result.pieces), [built, result]);
+  // Despiece con los cambios a mano (cantidad y nombre): de ahí salen tableros, tapacanto y compras.
+  const edits = useMemo(() => applyPieceEdits(result.pieces, unit.pieceEdits), [result, unit.pieceEdits]);
+  const summary = useMemo(() => summarize(built, edits.pieces), [built, edits]);
+  // El armado usa las cantidades del diseño, con los nombres editados.
+  const assemblyPieces = useMemo(() => result.pieces.map((p, i) => (edits.pieces[i].label ? { ...p, label: edits.pieces[i].label } : p)), [result, edits]);
   const shopping = useMemo(() => buildShoppingList(built, result, summary), [built, result, summary]);
   const assembly = useMemo(() => buildAssembly(built, result, summary), [built, result, summary]);
   const RESULT_TABS = resultTabs();
@@ -208,7 +212,7 @@ export default function App() {
   const order = { error: 0, aviso: 1, info: 2 } as const;
   allWarnings.sort((a, b) => order[a.level] - order[b.level]);
   const hasPieces = result.pieces.length > 0;
-  const totalPieces = result.pieces.reduce((s, p) => s + p.qty, 0);
+  const totalPieces = edits.pieces.reduce((s, p) => s + p.qty, 0);
   const activeResultTab: Exclude<Tab, 'medidas'> = tab === 'medidas' ? 'plano' : tab;
 
   return (
@@ -482,7 +486,7 @@ export default function App() {
               ))}
           </div>
           <div className={`tab-panel ${activeResultTab === 'despiece' ? '' : 'is-inactive'}`} role="tabpanel">
-            <CutList unit={built} summary={summary} pieces={result.pieces} notify={notify} />
+            <CutList unit={built} summary={summary} edits={edits} update={update} notify={notify} />
           </div>
           <div className={`tab-panel ${activeResultTab === 'placas' ? '' : 'is-inactive'}`} role="tabpanel">
             <BoardsView unit={built} summary={summary} />
@@ -509,7 +513,7 @@ export default function App() {
             <StepsPanel
               unit={built}
               plan={assembly}
-              pieces={result.pieces}
+              pieces={assemblyPieces}
               notify={notify}
               setDone={(key, value) => update((d) => void (d.progress[key] = value))}
               reset={() => update((d) => void (d.progress = {}))}

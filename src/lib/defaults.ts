@@ -1,6 +1,6 @@
 import { newId } from './format';
 import { tr } from './i18n';
-import type { ColumnSpec, DoorSpec, DrawerSpec, FurnitureKind, MaleteroSpec, Material, ModestySpec, NicheSpec, ShelfUnit } from './types';
+import type { ColumnSpec, DoorSpec, DrawerSpec, FurnitureKind, MaleteroSpec, Material, ModestySpec, NicheSpec, PieceEdit, PieceEdits, ShelfUnit } from './types';
 
 export const DEFAULT_MATERIAL: Material = {
   brand: 'Egger',
@@ -58,7 +58,7 @@ export function knee(width: number | null = null): ColumnSpec {
 
 type PresetUnit = Omit<
   ShelfUnit,
-  'id' | 'material' | 'updatedAt' | 'kind' | 'movableClearance' | 'shelfSetback' | 'shopping' | 'progress' | 'doors' | 'niche' | 'maletero' | 'modesty' | 'drawers'
+  'id' | 'material' | 'updatedAt' | 'kind' | 'movableClearance' | 'shelfSetback' | 'shopping' | 'progress' | 'pieceEdits' | 'doors' | 'niche' | 'maletero' | 'modesty' | 'drawers'
 > & {
   drawers?: Partial<DrawerSpec>;
   kind?: FurnitureKind;
@@ -585,6 +585,7 @@ export function createFromPreset(preset: Preset, material: Material = DEFAULT_MA
     material: { ...material },
     shopping: {},
     progress: {},
+    pieceEdits: {},
     updatedAt: Date.now(),
   };
 }
@@ -605,6 +606,21 @@ export function normalizeMaterial(raw: Partial<Material> | undefined): Material 
 }
 
 /** Completa campos faltantes de muebles guardados con versiones anteriores. */
+/** Cambios del despiece guardados: solo cantidades enteras desde 0 y nombres no vacíos. */
+function normalizePieceEdits(raw: unknown): PieceEdits {
+  const out: PieceEdits = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue;
+    const v = value as Record<string, unknown>;
+    const edit: PieceEdit = {};
+    if (typeof v.qty === 'number' && Number.isFinite(v.qty) && v.qty >= 0) edit.qty = Math.floor(v.qty);
+    if (typeof v.name === 'string' && v.name.trim()) edit.name = v.name;
+    if (edit.qty !== undefined || edit.name !== undefined) out[key] = edit;
+  }
+  return out;
+}
+
 export function normalizeUnit(raw: Partial<ShelfUnit> & { prices?: unknown }): ShelfUnit {
   const base = createFromPreset(PRESETS.find((p) => p.key === 'biblioteca')!);
   const { prices: _legacy, ...data } = raw;
@@ -621,6 +637,7 @@ export function normalizeUnit(raw: Partial<ShelfUnit> & { prices?: unknown }): S
     material: normalizeMaterial(raw.material),
     shopping: { ...raw.shopping },
     progress: { ...raw.progress },
+    pieceEdits: normalizePieceEdits(raw.pieceEdits),
     columns: (raw.columns?.length ? raw.columns : base.columns).map((c) => ({ ...column(0), ...c, gaps: c.gaps ?? [], fill: c.fill ?? [] })),
     kind: raw.kind === 'placard' ? 'placard' : 'estanteria',
     id: raw.id ?? base.id,

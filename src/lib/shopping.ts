@@ -3,6 +3,7 @@ import { backLabel, boardLabel, isGenericBrand, isRawBoard } from './catalog';
 import { HINGE_LABEL } from './doors';
 import { mm, money, num } from './format';
 import { tr } from './i18n';
+import { laminationScrew, laminationScrewSize } from './shelf';
 import type { HingeType, Material, ShelfUnit, ShelfUnitResult } from './types';
 
 export type ShoppingCategory = 'placas' | 'herrajes' | 'fijaciones' | 'insumos' | 'herramientas';
@@ -373,6 +374,12 @@ export function buildShoppingList(unit: ShelfUnit, result: ShelfUnitResult, summ
     ),
     defaultOn: true,
   });
+  // Estantes dobles: tornillos cortos que unen las dos capas (van con el tornillo de su medida).
+  const lam = laminationScrew(m.thickness);
+  const lamKey = `tornillo-${lam.diameter}x${lam.length}`;
+  const lamQty = c.laminationScrews;
+  const lamNote = lamQty ? tr('estantes dobles, 2 filas cada 25 cm', 'double shelves, 2 rows every 25 cm') : '';
+  const lamFor = (key: string) => (lamKey === key ? lamQty : 0);
   const hingeScrews = Object.values(result.doors.hingeCounts).reduce((s, v) => s + v, 0) * 4;
   const trackScrews = sliding ? 2 * Math.max(1, result.doors.trackSets) * (Math.ceil(result.doors.trackLength / 150) + 1) : 0;
   const slideScrews = drawerCount * 12;
@@ -381,13 +388,14 @@ export function buildShoppingList(unit: ShelfUnit, result: ShelfUnitResult, summ
     key: 'tornillo-3.5x16',
     category: 'fijaciones',
     name: tr('Tornillos 3,5 × 16 mm', 'Screws 3.5 × 16 mm'),
-    qty: hingeScrews + trackScrews + slideScrews + supportScrews,
+    qty: hingeScrews + trackScrews + slideScrews + supportScrews + lamFor('tornillo-3.5x16'),
     unit: 'u',
     note: [
       hingeScrews ? tr('4 por bisagra', '4 per hinge') : '',
       trackScrews ? tr('rieles cada 15 cm', 'tracks every 15 cm') : '',
       slideScrews ? tr('12 por par de correderas', '12 per pair of slides') : '',
       supportScrews ? tr('3 por soporte de barra', '3 per rod support') : '',
+      lamFor('tornillo-3.5x16') ? lamNote : '',
     ]
       .filter(Boolean)
       .join(', '),
@@ -397,16 +405,32 @@ export function buildShoppingList(unit: ShelfUnit, result: ShelfUnitResult, summ
     key: 'tornillo-4x30',
     category: 'fijaciones',
     name: tr('Tornillos 4 × 30 mm', 'Screws 4 × 30 mm'),
-    qty: drawerCount * 4 + topes * 3,
+    qty: drawerCount * 4 + topes * 3 + lamFor('tornillo-4x30'),
     unit: 'u',
     note: [
       drawerCount ? tr('Frentes de cajón desde adentro, 4 por cajón', 'Drawer fronts from the inside, 4 per drawer') : '',
       topes ? tr('topes del zapatero, 3 por tope', 'shoe stops, 3 per stop') : '',
+      lamFor('tornillo-4x30') ? lamNote : '',
     ]
       .filter(Boolean)
       .join('; '),
     defaultOn: true,
   });
+  if (lamQty && lamKey !== 'tornillo-4x30' && lamKey !== 'tornillo-3.5x16') {
+    const size = laminationScrewSize(m.thickness);
+    add({
+      key: lamKey,
+      category: 'fijaciones',
+      name: tr(`Tornillos ${size} mm`, `Screws ${size} mm`),
+      qty: lamQty,
+      unit: 'u',
+      note: tr(
+        `Para unir las capas de los estantes dobles sin que asomen: 2 filas cada 25 cm`,
+        `To join the layers of the double shelves without poking through: 2 rows every 25 cm`,
+      ),
+      defaultOn: true,
+    });
+  }
   add({
     key: 'clavo-fondo',
     category: 'fijaciones',
@@ -474,22 +498,26 @@ export function buildShoppingList(unit: ShelfUnit, result: ShelfUnitResult, summ
   }
 
   // --- Insumos ---
+  // Los estantes dobles se pegan: la cola pasa a ser necesaria.
+  const glueNeeded = unit.back.mode === 'ranurado' || groovedDrawers || lamQty > 0;
   add({
     key: 'cola-vinilica',
     category: 'insumos',
     name: tr('Cola blanca para carpintería', 'Wood glue'),
     qty: 1,
     unit: 'u',
-    note:
-      unit.back.mode === 'ranurado' && groovedDrawers
+    note: lamQty
+      ? tr('Para pegar las dos capas de los estantes dobles', 'To glue the two layers of the double shelves together') +
+        (unit.back.mode === 'ranurado' || groovedDrawers ? tr(', las ranuras y las espigas', ', the grooves and the dowels') : '')
+      : unit.back.mode === 'ranurado' && groovedDrawers
         ? tr('Para la ranura del fondo, los fondos de cajón y las espigas', 'For the back panel groove, the drawer bottoms and the dowels')
         : unit.back.mode === 'ranurado'
           ? tr('Para la ranura del fondo y las espigas', 'For the back panel groove and the dowels')
           : groovedDrawers
             ? tr('Un hilo en la ranura de los fondos de cajón', 'A bead in the drawer bottom grooves')
             : tr('Para espigas o refuerzos', 'For dowels or reinforcement'),
-    defaultOn: unit.back.mode === 'ranurado' || groovedDrawers,
-    optional: unit.back.mode !== 'ranurado' && !groovedDrawers,
+    defaultOn: glueNeeded,
+    optional: !glueNeeded,
   });
   const extra = (key: string, name: string, note: string, qty = 1) => add({ key, category: 'insumos', name, qty, unit: 'u', note, defaultOn: false, optional: true });
   extra('cola-contacto', tr('Cola de contacto', 'Contact cement'), tr('Si pegas tapacanto común a mano', 'If you apply plain edge banding by hand'));

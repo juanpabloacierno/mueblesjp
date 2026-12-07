@@ -2,7 +2,51 @@ import { backLabel, boardLabel, boardsThatFit, materialFor } from './catalog';
 import { mm, num } from './format';
 import { getLang, pieceName, tr } from './i18n';
 import { packPieces, type PackItem, type PackResult } from './packing';
-import type { CutSize, Finish, Furniture, Material, Piece, Warning } from './types';
+import type { CutSize, Finish, Furniture, Material, Piece, PieceEdits, Warning } from './types';
+
+/**
+ * Clave estable de una pieza calculada: no depende de la letra (que cambia si se agregan o
+ * quitan piezas), sino de lo que la pieza es. Con ella se guardan los cambios a mano.
+ */
+export function pieceKey(p: Piece): string {
+  return [p.name, p.material, p.finish ?? '', `${p.length}x${p.width}x${p.thickness}`, `${p.edges.long}${p.edges.short}`].join('|');
+}
+
+/** Nombre para mostrar: el escrito a mano en el despiece, o el calculado en el idioma activo. */
+export function pieceLabel(p: Piece): string {
+  return p.label?.trim() || pieceName(p.name);
+}
+
+export interface EditedPieces {
+  /** Piezas con las cantidades y los nombres cambiados a mano (mismo orden y letras). */
+  pieces: Piece[];
+  /** Cuántas piezas tienen algún cambio. */
+  edited: number;
+  /** Cambios guardados que ya no corresponden a ninguna pieza (cambiaron las medidas del mueble). */
+  stale: string[];
+}
+
+/** Aplica los cambios a mano del despiece. Con cantidad 0 la pieza queda en la lista pero no se corta. */
+export function applyPieceEdits(pieces: Piece[], edits: PieceEdits | undefined): EditedPieces {
+  const keys = new Set<string>();
+  let edited = 0;
+  const out = pieces.map((p) => {
+    const key = pieceKey(p);
+    keys.add(key);
+    const e = edits?.[key];
+    if (!e) return p;
+    const next: Piece = { ...p };
+    if (e.qty !== undefined && e.qty !== p.qty) {
+      next.qty = Math.max(0, Math.floor(e.qty));
+      next.calcQty = p.qty;
+    }
+    if (e.name?.trim()) next.label = e.name.trim();
+    if (next.calcQty !== undefined || next.label) edited++;
+    return next;
+  });
+  const stale = Object.keys(edits ?? {}).filter((k) => !keys.has(k));
+  return { pieces: out, edited, stale };
+}
 
 /** Medida de corte: la terminada menos el espesor del tapacanto en los lados que lo llevan. */
 export function cutSize(piece: Piece, material: Material): CutSize {
@@ -121,8 +165,8 @@ export function summarize(furniture: Furniture, pieces: Piece[]): Summary {
       warnings.push({
         level: 'error',
         text: tr(
-          `La pieza ${p.code} (${pieceName(p.name)}, ${mm(p.length)} × ${mm(p.width)} mm) no entra en el tablero de ${pl.boardLabel}${pm.trim ? ` con ${mm(pm.trim)} mm de refilado` : ''}.${tip}`,
-          `Piece ${p.code} (${pieceName(p.name)}, ${mm(p.length)} × ${mm(p.width)} mm) doesn't fit on the ${pl.boardLabel} board${pm.trim ? ` with ${mm(pm.trim)} mm edge trim` : ''}.${tip}`,
+          `La pieza ${p.code} (${pieceLabel(p)}, ${mm(p.length)} × ${mm(p.width)} mm) no entra en el tablero de ${pl.boardLabel}${pm.trim ? ` con ${mm(pm.trim)} mm de refilado` : ''}.${tip}`,
+          `Piece ${p.code} (${pieceLabel(p)}, ${mm(p.length)} × ${mm(p.width)} mm) doesn't fit on the ${pl.boardLabel} board${pm.trim ? ` with ${mm(pm.trim)} mm edge trim` : ''}.${tip}`,
         ),
       });
     }
@@ -162,6 +206,9 @@ export function cutListText(furniture: Furniture, summary: Summary): string {
   }
   lines.push('');
   const block = (pl: MaterialPlan) => {
+    // Las piezas con cantidad 0 (quitadas a mano) no se piden.
+    const toCut = pl.pieces.filter((p) => p.qty > 0);
+    if (toCut.length === 0) return;
     const grain = pl.kind === 'melamina' && pl.material.hasGrain;
     lines.push(
       tr(
@@ -169,13 +216,13 @@ export function cutListText(furniture: Furniture, summary: Summary): string {
         `*${pl.label}* (board ${pl.boardLabel}${grain ? ', with grain: the length runs along the grain' : ''})`,
       ),
     );
-    for (const p of pl.pieces) {
+    for (const p of toCut) {
       const size = cutSize(p, pl.material);
       const edge = p.edges.long || p.edges.short ? tr(` · tapacanto: ${edgeLabel(p)}`, ` · edge banding: ${edgeLabel(p)}`) : '';
       lines.push(
         tr(
-          `${p.code}) ${pieceName(p.name)}: ${p.qty} u. de ${mm(size.length)} × ${mm(size.width)}${edge}`,
-          `${p.code}) ${pieceName(p.name)}: ${p.qty} pcs at ${mm(size.length)} × ${mm(size.width)}${edge}`,
+          `${p.code}) ${pieceLabel(p)}: ${p.qty} u. de ${mm(size.length)} × ${mm(size.width)}${edge}`,
+          `${p.code}) ${pieceLabel(p)}: ${p.qty} pcs at ${mm(size.length)} × ${mm(size.width)}${edge}`,
         ),
       );
     }
@@ -191,8 +238,8 @@ export function cutListText(furniture: Furniture, summary: Summary): string {
   };
   for (const b of summary.boards) block(b);
   if (summary.fondo) block(summary.fondo);
-  const counts = summary.boards.map((b) => tr(`${b.pack.sheets.length} de ${b.label}`, `${b.pack.sheets.length} × ${b.label}`));
-  if (summary.fondo) counts.push(tr(`${summary.fondo.pack.sheets.length} de fondo`, `${summary.fondo.pack.sheets.length} back panel`));
+  const counts = summary.boards.filter((b) => b.pack.sheets.length > 0).map((b) => tr(`${b.pack.sheets.length} de ${b.label}`, `${b.pack.sheets.length} × ${b.label}`));
+  if (summary.fondo && summary.fondo.pack.sheets.length > 0) counts.push(tr(`${summary.fondo.pack.sheets.length} de fondo`, `${summary.fondo.pack.sheets.length} back panel`));
   lines.push(tr(`Tableros estimados: ${counts.join(', ')} (sierra ${mm(m.kerf)} mm)`, `Estimated boards: ${counts.join(', ')} (saw kerf ${mm(m.kerf)} mm)`));
   return lines.join('\n');
 }
@@ -205,11 +252,11 @@ export function cutListCsv(furniture: Furniture, pieces: Piece[]): string {
     getLang() === 'en'
       ? ['Code', 'Piece', 'Quantity', 'Length', 'Width', 'Thickness', 'Material', 'Edge banding (long sides)', 'Edge banding (short sides)', 'Can rotate', 'Notes']
       : ['Código', 'Pieza', 'Cantidad', 'Largo', 'Ancho', 'Espesor', 'Material', 'Tapacanto lados largos', 'Tapacanto lados cortos', 'Se puede girar', 'Notas'];
-  const rows = pieces.map((p) => {
+  const rows = pieces.filter((p) => p.qty > 0).map((p) => {
     const size = cutSize(p, m);
     return [
       p.code,
-      pieceName(p.name),
+      pieceLabel(p),
       String(p.qty),
       mm(size.length),
       mm(size.width),

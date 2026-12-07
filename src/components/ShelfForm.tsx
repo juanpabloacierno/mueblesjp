@@ -8,6 +8,7 @@ import { BoardPicker } from './BoardPicker';
 import { resolveUnit } from '../lib/resolve';
 import { TEMPLATES, applyTemplate, type TemplateKey } from '../lib/templates';
 import { autoShoeLevels } from '../lib/shoes';
+import { maxShelfSpan } from '../lib/shelf';
 import type { ColumnSpec, CompartmentFill, DoorSpec, DrawerSizing, DrawerSpec, ShelfUnit, ShelfUnitResult, ShoeRackStyle } from '../lib/types';
 import { NumberField, Segmented, Stepper, Switch, TextField } from './ui';
 
@@ -359,7 +360,14 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
                 d.sameShelves = v;
                 if (!v) {
                   const first = d.columns.find((c) => !c.knee) ?? d.columns[0];
-                  d.columns = d.columns.map((c) => ({ ...c, shelves: first.shelves, shelfType: first.shelfType, gaps: [...first.gaps], fill: [...(first.fill ?? [])] }));
+                  d.columns = d.columns.map((c) => ({
+                    ...c,
+                    shelves: first.shelves,
+                    shelfType: first.shelfType,
+                    doubleShelves: first.doubleShelves,
+                    gaps: [...first.gaps],
+                    fill: [...(first.fill ?? [])],
+                  }));
                 }
               })
             }
@@ -376,6 +384,7 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
               title={unit.sameShelves || n === 1 ? null : tr(`Columna ${i + 1}`, `Column ${i + 1}`)}
               spec={unit.columns[i]}
               gaps={result.columns[i]?.gaps ?? []}
+              widths={unit.sameShelves ? result.columns.filter((c) => !c.knee).map((c) => c.width) : [result.columns[i]?.width ?? 0]}
               columnHeight={result.columnsTop - result.interior.baseY}
               thickness={m.thickness}
               placard={unit.kind === 'placard'}
@@ -553,6 +562,7 @@ function ShelfEditor({
   title,
   spec,
   gaps,
+  widths,
   columnHeight,
   thickness,
   placard,
@@ -562,6 +572,8 @@ function ShelfEditor({
   title: string | null;
   spec: ColumnSpec;
   gaps: number[];
+  /** Luz de las columnas que usan estos estantes. */
+  widths: number[];
   columnHeight: number;
   thickness: number;
   placard: boolean;
@@ -632,6 +644,7 @@ function ShelfEditor({
           </div>
         )}
       </div>
+      {k > 0 && <DoubleShelvesField index={index} double={!!spec.doubleShelves} widths={widths} thickness={thickness} update={update} />}
       <div className="field">
         <span className="field-label">{tr('Huecos, de abajo hacia arriba', 'Compartments, bottom to top')}</span>
         <div className="hueco-list">
@@ -745,6 +758,32 @@ function ShelfEditor({
     <div className="subcard">
       <h3>{title}</h3>
       {body}
+    </div>
+  );
+}
+
+/** Estantes de doble espesor: dos tableros pegados, para cargar peso sin que se comben. */
+function DoubleShelvesField({ index, double, widths, thickness, update }: { index: number; double: boolean; widths: number[]; thickness: number; update: Updater }) {
+  const single = maxShelfSpan(thickness);
+  const doubled = maxShelfSpan(thickness, true);
+  const widest = Math.max(0, ...widths);
+  return (
+    <div className="field">
+      <Switch
+        id={`f-double-${index}`}
+        label={tr(`Estantes dobles (2 × ${mm(thickness)} = ${mm(2 * thickness)} mm)`, `Double shelves (2 × ${mm(thickness)} = ${mm(2 * thickness)} mm)`)}
+        checked={double}
+        onChange={(v) => update((d) => void (d.columns[index].doubleShelves = v))}
+      />
+      <span className="field-hint">
+        {tr(
+          `Cada estante son dos tableros pegados con cola y atornillados desde abajo, para que no se comben con peso. Con libros, un estante simple aguanta hasta ${single} mm de luz y uno doble hasta ${doubled} mm.`,
+          `Each shelf is two boards glued and screwed together from below, so they don't sag under weight. Loaded with books, a single shelf is good up to a ${single} mm span and a double one up to ${doubled} mm.`,
+        )}
+        {!double && widest > single && widest <= doubled
+          ? tr(` Aquí la luz es de ${mm(widest)} mm: conviene hacerlos dobles.`, ` The span here is ${mm(widest)} mm: making them double is a good idea.`)
+          : ''}
+      </span>
     </div>
   );
 }

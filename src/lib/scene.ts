@@ -106,9 +106,12 @@ export function buildScene(input: ShelfUnit, r: ShelfUnitResult): SceneBox[] {
   // --- Interior de cada columna ---
   for (const col of r.columns) {
     for (const s of col.shelves) {
-      const name = s.type === 'fijo' ? 'Estante fijo' : 'Estante móvil';
+      // Mismo nombre que en el despiece; el estante doble son dos capas.
+      const name = (s.type === 'fijo' ? 'Estante fijo' : 'Estante móvil') + (s.double ? ' doble' : '');
       const gap = s.type === 'fijo' ? 0 : unit.movableClearance / 2;
-      add({ name, finish: fin(name), x: col.x + gap, y: s.bottom, z: zIB, w: col.width - 2 * gap, h: t, d: s.depth });
+      for (let layer = 0; layer < (s.double ? 2 : 1); layer++) {
+        add({ name, finish: fin(name), x: col.x + gap, y: s.bottom + layer * t, z: zIB, w: col.width - 2 * gap, h: t, d: s.depth });
+      }
     }
     for (const c of col.compartments) {
       const front = zIB + c.depth; // frente útil del hueco

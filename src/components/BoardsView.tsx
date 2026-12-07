@@ -1,6 +1,6 @@
-import type { MaterialPlan, Summary } from '../lib/cutlist';
+import { pieceLabel, type MaterialPlan, type Summary } from '../lib/cutlist';
 import { mm, num } from '../lib/format';
-import { pieceName, tr } from '../lib/i18n';
+import { tr } from '../lib/i18n';
 import type { Sheet } from '../lib/packing';
 import type { Piece, ShelfUnit } from '../lib/types';
 
@@ -153,7 +153,7 @@ function PlanSheets({ plan, isBack }: { plan: MaterialPlan; isBack: boolean }) {
                     <div key={code}>
                       <span className="code">{code}</span>
                       <span>
-                        {pieceName(p.name)} <span className="num muted">×{qty}</span>
+                        {pieceLabel(p)} <span className="num muted">×{qty}</span>
                       </span>
                     </div>
                   );

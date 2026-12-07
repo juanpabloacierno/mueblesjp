@@ -43,12 +43,31 @@ interface RawPiece {
   cols: number[];
 }
 
-/** Luz máxima recomendada para estantes cargados (libros), según el espesor. */
-export function maxShelfSpan(thickness: number): number {
-  if (thickness < 16) return 600;
-  if (thickness < 20) return 800;
-  if (thickness < 24) return 900;
-  return 1000;
+/**
+ * Luz máxima recomendada para estantes cargados (libros), según el espesor. Un estante doble
+ * (dos capas pegadas y atornilladas) es mucho más rígido, aunque no tanto como una placa
+ * maciza del doble de espesor: se toma un 50 % más de luz.
+ */
+export function maxShelfSpan(thickness: number, double = false): number {
+  const base = thickness < 16 ? 600 : thickness < 20 ? 800 : thickness < 24 ? 900 : 1000;
+  return double ? Math.round(base * 1.5) : base;
+}
+
+/** Tornillo que une las dos capas de un estante doble: entra desde abajo sin asomar arriba. */
+export function laminationScrew(thickness: number): { diameter: number; length: number } {
+  const length = [50, 45, 40, 35, 30, 25, 20, 16].find((l) => l <= 2 * thickness - 4) ?? 16;
+  return { diameter: length >= 25 ? 4 : 3.5, length };
+}
+
+/** "4 × 30", "3,5 × 16": medida del tornillo de los estantes dobles. */
+export function laminationScrewSize(thickness: number): string {
+  const s = laminationScrew(thickness);
+  return `${mm(s.diameter)} × ${mm(s.length)}`;
+}
+
+/** Tornillos para unir las dos capas de un estante doble: dos filas, uno cada 25 cm. */
+export function laminationScrewsPerShelf(length: number): number {
+  return 2 * (Math.floor(length / 250) + 1);
 }
 
 /** Tornillos por unión según la profundidad del panel. */
@@ -184,7 +203,7 @@ export function layoutDrawers(p: DrawerLayoutInput): DrawerResult | string {
     slideCenters: boxBottoms.map((b, i) => Math.round(b + boxHs[i] / 2)),
   };
 }
-const EMPTY_COUNTS: FastenerCounts = { screwsPerJoint: 0, joints: 0, screws: 0, visibleScrews: 0, shelfPins: 0, backNails: 0 };
+const EMPTY_COUNTS: FastenerCounts = { screwsPerJoint: 0, joints: 0, screws: 0, visibleScrews: 0, shelfPins: 0, backNails: 0, laminationScrews: 0 };
 
 export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
   const unit = resolveUnit(input);
@@ -342,8 +361,11 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
     }
     const spec = unit.sameShelves ? shelfSpec : unit.columns[i];
     const k = Math.max(0, Math.floor(spec.shelves));
+    // Estantes dobles: dos tableros pegados, el doble de espesor.
+    const double = !!spec.doubleShelves && k > 0;
+    const st = double ? 2 * t : t;
     const gapSpecs = Array.from({ length: k + 1 }, (_, j) => spec.gaps[j] ?? null);
-    const gapDist = distribute(columnHeight - k * t, gapSpecs);
+    const gapDist = distribute(columnHeight - k * st, gapSpecs);
     const label = n > 1 ? `${tr('Columna', 'Column')} ${i + 1}: ` : '';
     if (gapDist.overflow) {
       warnings.push({ level: 'error', text: label + tr(`las alturas fijas de los huecos no entran en el alto interior (${mm(columnHeight)} mm).`, `the fixed compartment heights do not fit in the interior height (${mm(columnHeight)} mm).`) });
@@ -365,8 +387,8 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
       const depth = shelfDepth - frontInset - (shelfBehindInsetDoor(unit.doors, i, j, k) ? insetDoorRecess : 0);
       // Arriba de cajones o de un barral el estante va fijo.
       const type = fills[j] ? 'fijo' : spec.shelfType;
-      shelves.push({ index: j, bottom: y, top: y + t, bottomFromBase: y - baseY, type, depth });
-      y += t;
+      shelves.push({ index: j, bottom: y, top: y + st, bottomFromBase: y - baseY, type, depth, double });
+      y += st;
     }
     const compartments: CompartmentResult[] = gaps.map((g, j) => {
       const bottom = j === 0 ? baseY : shelves[j - 1].top;
@@ -383,8 +405,8 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
             ? {
                 left: x - (i === 0 ? t : t / 2),
                 right: x + widths[i] + (i === n - 1 ? t : t / 2),
-                bottom: j === 0 ? zh : bottom - t / 2,
-                top: j === k ? (maleteroShelfBottom !== null ? maleteroShelfBottom + t / 2 : unit.top === 'entre' ? H : H - t) : bottom + g + t / 2,
+                bottom: j === 0 ? zh : bottom - st / 2,
+                top: j === k ? (maleteroShelfBottom !== null ? maleteroShelfBottom + t / 2 : unit.top === 'entre' ? H : H - t) : bottom + g + st / 2,
               }
             : null;
         const d = layoutDrawers({
@@ -549,13 +571,16 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
   columns.forEach((col) => {
     for (const s of col.shelves) {
       const fixed = s.type === 'fijo';
+      const notes = fixed ? [] : [tr(`${mm(unit.movableClearance)} mm de holgura`, `${mm(unit.movableClearance)} mm clearance`)];
+      // Estante doble: dos capas iguales, cada una con su tapacanto adelante.
+      if (s.double) notes.unshift(tr('2 capas por estante, pegadas con cola y atornilladas', '2 layers per shelf, glued and screwed together'));
       add({
-        name: fixed ? 'Estante fijo' : 'Estante móvil',
-        qty: 1,
+        name: (fixed ? 'Estante fijo' : 'Estante móvil') + (s.double ? ' doble' : ''),
+        qty: s.double ? 2 : 1,
         length: fixed ? col.width : col.width - unit.movableClearance,
         width: s.depth,
         edges: { long: 1, short: 0 },
-        notes: fixed ? [] : [tr(`${mm(unit.movableClearance)} mm de holgura`, `${mm(unit.movableClearance)} mm clearance`)],
+        notes,
         cols: [col.index + 1],
       });
     }
@@ -746,29 +771,44 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
   }
   for (const col of columns) {
     for (const s of col.shelves) {
-      panels.push({
-        role: s.type === 'fijo' ? 'estante-fijo' : 'estante-movil',
-        x: col.x,
-        y: s.bottom,
-        w: col.width,
-        h: t,
-        recessed: s.depth < shelfDepth,
-      });
+      // Los estantes dobles se dibujan con sus dos capas.
+      for (let layer = 0; layer < (s.double ? 2 : 1); layer++) {
+        panels.push({
+          role: s.type === 'fijo' ? 'estante-fijo' : 'estante-movil',
+          x: col.x,
+          y: s.bottom + layer * t,
+          w: col.width,
+          h: t,
+          recessed: s.depth < shelfDepth,
+        });
+      }
     }
   }
 
   // --- Avisos generales ---
-  const span = maxShelfSpan(t);
   columns.forEach((col) => {
+    const double = col.shelves.some((s) => s.double);
+    const span = maxShelfSpan(t, double);
     if (col.shelves.length > 0 && col.width > span) {
+      const doubleSpan = maxShelfSpan(t, true);
       warnings.push({
         level: 'aviso',
         text:
           (n > 1 ? `${tr('Columna', 'Column')} ${col.index + 1}: ` : '') +
-          tr(
-            `estantes de ${mm(col.width)} mm de luz. Con ${mm(t)} mm conviene no pasar de ${span} mm si van a cargar peso (libros): agrega un divisor o usa un tablero más grueso.`,
-            `shelves with a ${mm(col.width)} mm span. With ${mm(t)} mm it is best not to exceed ${span} mm if they will carry weight (books): add a divider or use a thicker board.`,
-          ),
+          (double
+            ? tr(
+                `estantes dobles de ${mm(col.width)} mm de luz. Aun dobles, conviene no pasar de ${span} mm si van a cargar peso (libros): agrega un divisor.`,
+                `double shelves with a ${mm(col.width)} mm span. Even doubled, it is best not to exceed ${span} mm if they will carry weight (books): add a divider.`,
+              )
+            : col.width <= doubleSpan
+              ? tr(
+                  `estantes de ${mm(col.width)} mm de luz. Con ${mm(t)} mm conviene no pasar de ${span} mm si van a cargar peso (libros): hazlos dobles (aguantan hasta ${doubleSpan} mm), agrega un divisor o usa un tablero más grueso.`,
+                  `shelves with a ${mm(col.width)} mm span. With ${mm(t)} mm it is best not to exceed ${span} mm if they will carry weight (books): make them double (good up to ${doubleSpan} mm), add a divider or use a thicker board.`,
+                )
+              : tr(
+                  `estantes de ${mm(col.width)} mm de luz. Con ${mm(t)} mm conviene no pasar de ${span} mm si van a cargar peso (libros): agrega un divisor o usa un tablero más grueso.`,
+                  `shelves with a ${mm(col.width)} mm span. With ${mm(t)} mm it is best not to exceed ${span} mm if they will carry weight (books): add a divider or use a thicker board.`,
+                )),
       });
     }
   });
@@ -1051,7 +1091,9 @@ function countFasteners(
 ): FastenerCounts {
   const spj = screwsPerJoint(carcassDepth);
   const n = columns.length;
-  const fixed = columns.flatMap((c) => c.shelves.filter((s) => s.type === 'fijo').map(() => c));
+  // Cada capa de un estante fijo doble se atornilla por los lados.
+  const fixed = columns.flatMap((c) => c.shelves.filter((s) => s.type === 'fijo').flatMap((s) => (s.double ? [c, c] : [c])));
+  const laminationScrews = columns.reduce((sum, c) => sum + c.shelves.filter((s) => s.double).length * laminationScrewsPerShelf(c.width), 0);
   const movable = columns.reduce((s, c) => s + c.shelves.filter((sh) => sh.type === 'movil').length, 0);
   const plinthPieces = unit.plinth.enabled ? bases.length * (unit.back.mode === 'clavado' ? 1 : 2) : 0;
 
@@ -1096,5 +1138,5 @@ function countFasteners(
   }
   // Fondos de cajón clavados cada 10 cm (en ranura no llevan clavos).
   if (unit.drawers.bottom !== 'ranura') backNails += drawers.reduce((s, d) => s + d.count * Math.ceil((2 * (d.boxW + d.slide)) / 100), 0);
-  return { screwsPerJoint: spj, joints: joints + plinthPieces * 2, screws, visibleScrews, shelfPins: (movable + flatShoeShelves) * 4, backNails };
+  return { screwsPerJoint: spj, joints: joints + plinthPieces * 2, screws, visibleScrews, shelfPins: (movable + flatShoeShelves) * 4, backNails, laminationScrews };
 }

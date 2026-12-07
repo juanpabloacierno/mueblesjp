@@ -625,7 +625,10 @@ export function PlanPanel({ unit, result }: Props) {
                             <tr key={`s${j}`}>
                               <td>
                                 {tr('Estante', 'Shelf')} {j + 1}{' '}
-                                <span className="muted">{s.type === 'fijo' ? tr('fijo', 'fixed') : tr('móvil', 'adjustable')}</span>
+                                <span className="muted">
+                                  {s.type === 'fijo' ? tr('fijo', 'fixed') : tr('móvil', 'adjustable')}
+                                  {s.double ? tr(` · doble (${mm(s.top - s.bottom)} mm)`, ` · double (${mm(s.top - s.bottom)} mm)`) : ''}
+                                </span>
                               </td>
                               <td />
                               <td className="n">{mm(s.bottom)}</td>
@@ -647,6 +650,11 @@ export function PlanPanel({ unit, result }: Props) {
                 `Las alturas de los estantes son de su cara inferior. “Desde el suelo” se mide desde el extremo inferior del lateral; “desde el piso”, desde la cara de arriba del piso del mueble (sirve para marcar los divisores). El tornillo de un estante fijo va ${mm(t / 2)} mm más arriba.`,
                 `Shelf heights are to their underside. “From the floor” is measured from the bottom end of the side panel; “from the bottom panel”, from the top face of the unit's bottom panel (useful to mark the dividers). The screw for a fixed shelf goes ${mm(t / 2)} mm higher.`,
               )}
+              {result.columns.some((c) => c.shelves.some((s) => s.double && s.type === 'fijo')) &&
+                tr(
+                  ` En un estante fijo doble va una fila de tornillos por capa: a ${mm(t / 2)} y a ${mm((3 * t) / 2)} mm de su cara inferior.`,
+                  ` A double fixed shelf takes one row of screws per layer: ${mm(t / 2)} and ${mm((3 * t) / 2)} mm above its underside.`,
+                )}
             </p>
           )}
         </div>

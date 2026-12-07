@@ -437,12 +437,11 @@ export function FrontView({ unit, result, fs, scale, showDoors }: Props) {
       {/* Alturas libres dentro de cada hueco */}
       {result.columns.map((col) => {
         if (col.knee) return null;
-        let y = result.interior.baseY;
         const cx = col.x + col.width / 2;
         const showLine = col.width > fs * 2.2;
         return col.gaps.map((g, j) => {
-          const y0 = y;
-          y += g + t;
+          // Piso del hueco: el piso del mueble o la cara de arriba del estante (simple o doble).
+          const y0 = col.compartments[j]?.bottom ?? (j === 0 ? result.interior.baseY : col.shelves[j - 1].top);
           const yTop = y0 + g;
           const small = g < fs * 2.2;
           if (col.compartments[j]?.drawers || col.compartments[j]?.shoes) return null;
@@ -679,20 +678,23 @@ export function SideView({ unit, result, fs, scale, showDoors, column = 0 }: Pro
         return null;
       })}
       {/* Estantes de la primera columna (apoyados contra el fondo) */}
-      {shelfY.map((s) => (
-        <rect
-          key={s.index}
-          x={result.interior.depth - s.depth}
-          y={Y(s.top)}
-          width={s.depth}
-          height={t}
-          fill="var(--panel)"
-          stroke="var(--panel-stroke)"
-          strokeWidth={1}
-          strokeDasharray={s.type === 'movil' ? '5 3' : undefined}
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
+      {shelfY.flatMap((s) =>
+        // Estante doble: dos capas.
+        Array.from({ length: s.double ? 2 : 1 }, (_, layer) => (
+          <rect
+            key={`${s.index}-${layer}`}
+            x={result.interior.depth - s.depth}
+            y={Y(s.bottom + (layer + 1) * t)}
+            width={s.depth}
+            height={t}
+            fill="var(--panel)"
+            stroke="var(--panel-stroke)"
+            strokeWidth={1}
+            strokeDasharray={s.type === 'movil' ? '5 3' : undefined}
+            vectorEffect="non-scaling-stroke"
+          />
+        )),
+      )}
       {/* Fondo */}
       {backX !== null && !knee && (
         <rect

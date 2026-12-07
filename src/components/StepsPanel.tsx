@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AssemblyPlan } from '../lib/assembly';
+import { pieceLabel } from '../lib/cutlist';
 import { pieceName, tr } from '../lib/i18n';
 import type { Piece, ShelfUnit } from '../lib/types';
 import { HardwareChip, PieceCard } from './ManualParts';
@@ -38,6 +39,11 @@ export function StepsPanel({ unit, plan, pieces, setDone, reset, notify }: Props
   const [images, setImages] = useState<(string | undefined)[]>([]);
   const [failed, setFailed] = useState(false);
   const key = useMemo(() => drawingKey(plan, pieces), [plan, pieces]);
+  // Nombre de cada letra (el escrito a mano en el despiece, si lo hay).
+  const nameOf = (code: string, name: string) => {
+    const p = pieces.find((x) => x.code === code);
+    return p ? pieceLabel(p) : pieceName(name);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -180,10 +186,10 @@ export function StepsPanel({ unit, plan, pieces, setDone, reset, notify }: Props
               {(s.pieces.length > 0 || s.hardware.length > 0) && (
                 <div className="manual-need">
                   {s.pieces.map((p) => (
-                    <span key={p.code} className="need-piece" title={pieceName(p.name)}>
+                    <span key={p.code} className="need-piece" title={nameOf(p.code, p.name)}>
                       <span className="code">{p.code}</span>
                       <span className="num">{p.qty}×</span>
-                      <span className="need-name">{pieceName(p.name)}</span>
+                      <span className="need-name">{nameOf(p.code, p.name)}</span>
                     </span>
                   ))}
                   {s.hardware.map((h) => (

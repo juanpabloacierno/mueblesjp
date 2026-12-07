@@ -36,7 +36,8 @@ export function buildSteps(input: ShelfUnit, result: ShelfUnitResult, summary: S
   const movable = result.columns.some((c) => c.shelves.some((s) => s.type === 'movil'));
   const fixed = result.columns.some((c) => c.shelves.some((s) => s.type === 'fijo'));
   const mal = result.maletero;
-  const pieces = result.pieces.reduce((s, p) => s + p.qty, 0);
+  // Piezas a cortar, con las cantidades editadas a mano en el despiece.
+  const pieces = [...summary.boards, ...(summary.fondo ? [summary.fondo] : [])].reduce((s, pl) => s + pl.pieces.reduce((a, p) => a + p.qty, 0), 0);
   // En un hueco más bajo que la diagonal del lateral, la caja se arma de pie en el lugar.
   const tooTall = n.enabled && result.diagonal > n.height;
 

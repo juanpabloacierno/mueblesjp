@@ -15,6 +15,10 @@ Cargas las medidas del mueble (o del hueco, si va empotrado) y la app te da:
   mueble) y dónde va cada divisor, para marcar antes de armar.
 - **Despiece**: lista de piezas con cantidad, largo, ancho y en qué lados lleva tapacanto.
   Se copia con un toque para enviarla por WhatsApp al taller de corte, o se descarga en CSV.
+  Con **Editar piezas** cambias la cantidad o el nombre de cualquier pieza (con 0 no se
+  corta): los tableros, el tapacanto y la lista de compras se recalculan con las cantidades
+  nuevas. Los cambios se guardan con el mueble y se pueden deshacer de a una pieza o todos
+  juntos; si después cambias las medidas y la pieza ya no existe, la app avisa.
 - **Elección de tableros**: marca, tipo, medida, espesor y color (con el código del
   diseño) para el exterior, el interior y el fondo. Catálogo de Egger, Faplac y Sadepan
   con sus líneas y colores, y la opción de cargar y guardar los tableros de tu proveedor.
@@ -65,8 +69,12 @@ Cargas las medidas del mueble (o del hueco, si va empotrado) y la app te da:
   rigidiza el escritorio. Las demás columnas quedan como cajoneras o gabinetes, cada una con
   su piso, su zócalo y su fondo. Avisa si el hueco queda angosto (menos de 600 mm) o bajo
   (menos de 620 mm).
-- **Avisos**: estantes demasiado largos que se van a combar, muebles altos que hay que
-  fijar a la pared, piezas que no caben en el tablero, etc.
+- **Estantes dobles**: en cada columna los estantes pueden ser de doble espesor (dos
+  tableros pegados con cola y atornillados desde abajo) para que no se comben con peso.
+  El despiece pide las dos capas, el plano y el 3D los dibujan con su espesor real, y el
+  armado y la lista de compras suman la cola y los tornillos que unen las capas.
+- **Avisos**: estantes demasiado largos que se van a combar (y si conviene hacerlos
+  dobles), muebles altos que hay que fijar a la pared, piezas que no caben en el tablero, etc.
 
 Los muebles se guardan solos en el navegador. Desde el menú **⋯** puedes duplicarlos,
 borrarlos o descargar un respaldo `.json` para pasarlos a otra computadora.
@@ -84,6 +92,7 @@ Todas las medidas son en milímetros.
 | Divisores | Alto interior (de piso a techo) |
 | Estantes fijos | Espacio libre de la columna |
 | Estantes móviles | Espacio libre de la columna − holgura (2 mm por defecto) |
+| Estantes dobles | 2 capas iguales por estante (fijo o móvil); el estante ocupa 2 espesores de alto |
 | Fondo clavado | Ancho − 2 × alto − 2 (queda 1 mm adentro de cada borde) |
 | Fondo en ranura | Espacio libre interior + 2 × (profundidad de ranura − 1) en cada sentido |
 | Puerta superpuesta | Tapa el lateral entero y medio divisor: ancho cubierto ÷ puertas − holgura (3 mm) |
@@ -110,6 +119,11 @@ Todas las medidas son en milímetros.
   piso y estantes, horizontal. Si la melamina tiene veta, las piezas no se giran en el tablero.
 - Los huecos se reparten en milímetros enteros; el sobrante va a los de abajo. Puedes fijar
   la altura de cualquier hueco y el resto se reparte solo.
+- Estantes con peso (libros): hasta 600 mm de luz con 15 mm, 800 mm con 18 mm y 1000 mm
+  con 25 mm. Los dobles aguantan un 50 % más (1200 mm con 2 × 18 mm). Sus
+  capas se unen con cola y tornillos que no asoman (4 × 30 con 18 mm, 4 × 25 con 15 mm), en
+  dos filas cada 25 cm; los fijos dobles llevan una fila de tornillos por capa en los
+  laterales.
 - El tapacanto se indica con la medida de cada lado (`1 × 764` = un lado de 764 mm). Con
   tapacanto grueso (PVC de 1 o 2 mm) activa *Descontar el tapacanto* para que la pieza
   terminada mida justo.

@@ -4,7 +4,7 @@ import { mm } from './format';
 import { tr } from './i18n';
 import { resolveUnit } from './resolve';
 import { buildScene, type SceneBox } from './scene';
-import { screwsPerJoint } from './shelf';
+import { laminationScrew, laminationScrewSize, laminationScrewsPerShelf, screwsPerJoint } from './shelf';
 import { buildSteps, type Step } from './steps';
 import type { BaseSegment, HingeType, Piece, ShelfUnit, ShelfUnitResult, SlideType } from './types';
 
@@ -316,6 +316,24 @@ export function buildAssembly(input: ShelfUnit, r: ShelfUnitResult, summary: Sum
   const plinths = scene.filter((b) => b.name.startsWith('Zócalo')).length;
   const mal = r.maletero !== null;
 
+  /** Estantes dobles fijos o móviles y los tornillos que unen sus capas. */
+  function doubleShelvesOf(type: 'fijo' | 'movil') {
+    const list = r.columns.flatMap((c) => c.shelves.filter((s) => s.double && s.type === type).map(() => c.width));
+    return { count: list.length, screws: list.reduce((s, w) => s + laminationScrewsPerShelf(w), 0) };
+  }
+  function laminationText(): string {
+    const size = laminationScrewSize(unit.material.thickness);
+    return tr(
+      `Primero arma cada estante doble: pasa cola en una capa, apoya la otra encima con los cantos con tapacanto hacia adelante y bien alineados, y atorníllalas desde abajo con tornillos ${size} cada 25 cm, en dos filas a 50 mm de los bordes. `,
+      `First build each double shelf: spread glue on one layer, set the other on top with the banded edges at the front and well aligned, and screw them together from below with ${size} screws every 25 cm, in two rows 50 mm from the edges. `,
+    );
+  }
+  function laminationHardware(qty: number): HardwareUse[] {
+    const s = laminationScrew(unit.material.thickness);
+    const size = laminationScrewSize(unit.material.thickness);
+    return hw(s.length <= 20 ? 'tornillo-chico' : 'tornillo-corto', qty, tr(`Tornillo ${size}`, `Screw ${size}`));
+  }
+
   // Los fondos de cajón en ranura no llevan clavos.
   const drawerNails = unit.drawers?.bottom === 'ranura' ? 0 : r.drawers.reduce((s, d) => s + d.count * Math.ceil((2 * (d.boxW + d.slide)) / 100), 0);
   if (r.knees.length > 0) {
@@ -430,19 +448,28 @@ export function buildAssembly(input: ShelfUnit, r: ShelfUnitResult, summary: Sum
     });
   }
 
-  // --- Estantes fijos ---
-  const fixed = take((b) => b.name === 'Estante fijo');
+  // --- Estantes fijos (los dobles son dos capas en el dibujo) ---
+  const fixed = take((b) => b.name === 'Estante fijo' || b.name === 'Estante fijo doble');
   if (fixed.length) {
+    const shelves = r.columns.flatMap((c) => c.shelves.filter((s) => s.type === 'fijo'));
+    const doubles = doubleShelvesOf('fijo');
     push({
       key: 'a-fijos',
-      title: fixed.length === 1 ? tr('Estante fijo', 'Fixed shelf') : tr('Estantes fijos', 'Fixed shelves'),
-      detail: tr(
-        'Coloca los estantes fijos de abajo hacia arriba, a nivel, y atorníllalos por los lados.',
-        'Fit the fixed shelves from bottom to top, level, and screw them through the side panels.',
-      ),
+      title: shelves.length === 1 ? tr('Estante fijo', 'Fixed shelf') : tr('Estantes fijos', 'Fixed shelves'),
+      detail:
+        (doubles.count ? laminationText() : '') +
+        (doubles.count
+          ? tr(
+              'Coloca los estantes fijos de abajo hacia arriba, a nivel, y atorníllalos por los lados (los dobles, con una fila de tornillos por capa).',
+              'Fit the fixed shelves from bottom to top, level, and screw them through the side panels (double ones with one row of screws per layer).',
+            )
+          : tr(
+              'Coloca los estantes fijos de abajo hacia arriba, a nivel, y atorníllalos por los lados.',
+              'Fit the fixed shelves from bottom to top, level, and screw them through the side panels.',
+            )),
       add: fixed,
       explode: { x: 0, y: 0, z: front },
-      hardware: hw('tornillo', fixed.length * 2 * spj),
+      hardware: [...hw('tornillo', fixed.length * 2 * spj), ...laminationHardware(doubles.screws)],
     });
   }
 
@@ -505,19 +532,23 @@ export function buildAssembly(input: ShelfUnit, r: ShelfUnitResult, summary: Sum
     });
   }
 
-  // --- Estantes móviles ---
-  const movable = take((b) => b.name === 'Estante móvil');
+  // --- Estantes móviles (los dobles son dos capas en el dibujo) ---
+  const movable = take((b) => b.name === 'Estante móvil' || b.name === 'Estante móvil doble');
   if (movable.length) {
+    const shelves = r.columns.reduce((s, c) => s + c.shelves.filter((sh) => sh.type === 'movil').length, 0);
+    const doubles = doubleShelvesOf('movil');
     push({
       key: 'a-moviles',
-      title: movable.length === 1 ? tr('Estante móvil', 'Adjustable shelf') : tr('Estantes móviles', 'Adjustable shelves'),
-      detail: tr(
-        'Pon 4 pernos por estante en los agujeros, a la altura que quieras, y apoya cada estante.',
-        'Push 4 pins per shelf into the holes, at the height you want, and set each shelf on them.',
-      ),
+      title: shelves === 1 ? tr('Estante móvil', 'Adjustable shelf') : tr('Estantes móviles', 'Adjustable shelves'),
+      detail:
+        (doubles.count ? laminationText() : '') +
+        tr(
+          'Pon 4 pernos por estante en los agujeros, a la altura que quieras, y apoya cada estante.',
+          'Push 4 pins per shelf into the holes, at the height you want, and set each shelf on them.',
+        ),
       add: movable,
       explode: { x: 0, y: 0, z: front },
-      hardware: hw('perno', movable.length * 4),
+      hardware: [...hw('perno', shelves * 4), ...laminationHardware(doubles.screws)],
     });
   }
 

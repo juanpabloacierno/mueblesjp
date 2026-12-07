@@ -78,6 +78,8 @@ const PIECES: Record<string, [es: string, en: string]> = {
   'Estante maletero': ['', 'Top storage shelf'],
   'Estante fijo': ['', 'Fixed shelf'],
   'Estante móvil': ['', 'Adjustable shelf'],
+  'Estante fijo doble': ['', 'Double fixed shelf'],
+  'Estante móvil doble': ['', 'Double adjustable shelf'],
   'Estante zapatero': ['Estante para zapatos', 'Shoe shelf'],
   'Estante zapatero inclinado': ['Estante inclinado para zapatos', 'Slanted shoe shelf'],
   'Tope de zapatero': ['Tope para zapatos', 'Shoe stop'],

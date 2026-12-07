@@ -15,6 +15,11 @@ Enter the size of the unit (or of the alcove, if it is built in) and the app giv
   bottom panel) and where each divider goes, so you can mark them before assembly.
 - **Cut list**: pieces with quantity, length, width and which edges get edge banding.
   Copy it with one tap to send it to the cutting shop, or download it as CSV.
+  With **Edit pieces** you can change the quantity or the name of any piece (0 means it is
+  not cut): the boards, edge banding and shopping list are recalculated with the new
+  quantities. Changes are saved with the unit and can be undone one piece at a time or all
+  at once; if you later change the dimensions and the piece no longer exists, the app tells
+  you.
 - **Board selection**: brand, type, size, thickness and color (with the decor code) for
   the exterior, the interior and the back panel. Includes the Egger, Faplac and Sadepan
   catalogs with their lines and colors, and you can add and save your supplier's boards.
@@ -66,8 +71,12 @@ Enter the size of the unit (or of the alcove, if it is built in) and the app giv
   columns become drawer pedestals or cabinets, each with its own bottom, plinth and back
   panel. It warns you if the knee space is too narrow (under 600 mm) or too low (under
   620 mm).
-- **Warnings**: shelves too long that will sag, tall units that must be fixed to the wall,
-  pieces that do not fit on the board, and so on.
+- **Double shelves**: in each column the shelves can be double thickness (two boards glued
+  and screwed together from below) so they don't sag under weight. The cut list asks for
+  both layers, the plan and 3D view draw them at their real thickness, and the assembly
+  steps and shopping list add the glue and the screws that join the layers.
+- **Warnings**: shelves too long that will sag (and whether making them double helps), tall
+  units that must be fixed to the wall, pieces that do not fit on the board, and so on.
 
 Your units are saved automatically in the browser. From the **⋯** menu you can duplicate
 or delete them, or download a `.json` backup to move them to another computer.
@@ -85,6 +94,7 @@ All measurements are in millimeters.
 | Dividers | Inside height (bottom to top) |
 | Fixed shelves | Clear width of the column |
 | Adjustable shelves | Clear width of the column − clearance (2 mm by default) |
+| Double shelves | 2 identical layers per shelf (fixed or adjustable); the shelf takes up 2 thicknesses in height |
 | Nailed-on back | Width − 2 × height − 2 (1 mm inside each edge) |
 | Back in a groove | Inside clear space + 2 × (groove depth − 1) each way |
 | Full overlay door | Covers the whole side panel and half a divider: covered width ÷ doors − gap (3 mm) |
@@ -111,6 +121,11 @@ All measurements are in millimeters.
   and shelves, horizontal. If the melamine has a grain, pieces are not rotated on the board.
 - Compartments are split in whole millimeters; any remainder goes to the lower ones. You
   can fix the height of any compartment and the rest is split automatically.
+- Shelves carrying weight (books): up to a 600 mm span with 15 mm, 800 mm with 18 mm and
+  1000 mm with 25 mm. Double shelves take 50 % more (1200 mm with 2 × 18 mm). Their layers
+  are joined with glue and screws that don't poke through (4 × 30 with 18 mm, 4 × 25 with
+  15 mm), in two rows every 25 cm; double fixed shelves take one row of screws per layer
+  through the sides.
 - Edge banding is shown with the length of each edge (`1 × 764` = one 764 mm edge). With
   thick banding (1 or 2 mm PVC) turn on *Subtract edge banding* so the finished piece
   measures exactly right.

@@ -121,6 +121,11 @@ export interface ColumnSpec {
    * rodean llegan al suelo y atrás lleva el faldón.
    */
   knee?: boolean;
+  /**
+   * Estantes de doble espesor: cada estante son dos tableros pegados y atornillados, para que
+   * no se comben con peso.
+   */
+  doubleShelves?: boolean;
 }
 
 /** Mueble empotrado: se cargan las medidas del hueco y se descuentan holguras. */
@@ -200,6 +205,8 @@ export interface ShelfUnit {
   shopping: Record<string, boolean>;
   /** Pasos de armado ya hechos. */
   progress: Record<string, boolean>;
+  /** Cambios a mano en el despiece (cantidad y nombre), por pieza (ver `pieceKey`). */
+  pieceEdits: PieceEdits;
   updatedAt: number;
 }
 
@@ -217,11 +224,26 @@ export interface Edges {
   short: 0 | 1 | 2;
 }
 
+/** Cambio a mano de una pieza del despiece. */
+export interface PieceEdit {
+  /** Cantidad a cortar (0 = no se corta). */
+  qty?: number;
+  /** Nombre escrito a mano. */
+  name?: string;
+}
+
+export type PieceEdits = Record<string, PieceEdit>;
+
 export interface Piece {
   /** Letra que identifica la pieza en el despiece y en las placas. */
   code: string;
+  /** Nombre interno en español (la lógica lo compara; se muestra con `pieceLabel`). */
   name: string;
   qty: number;
+  /** Nombre escrito a mano en el despiece (reemplaza al calculado al mostrarlo). */
+  label?: string;
+  /** Cantidad calculada, si se cambió a mano. */
+  calcQty?: number;
   /** Largo terminado: medida en el sentido de la veta. */
   length: number;
   /** Ancho terminado. */
@@ -280,6 +302,8 @@ export interface ShelfPosition {
   type: ShelfType;
   /** Profundidad del estante (menor detrás de puertas embutidas o rieles). */
   depth: number;
+  /** Estante doble: dos tableros pegados (`top − bottom` = 2 espesores). */
+  double: boolean;
 }
 
 export interface RodResult {
@@ -446,6 +470,8 @@ export interface FastenerCounts {
   visibleScrews: number;
   shelfPins: number;
   backNails: number;
+  /** Tornillos cortos que unen las dos capas de los estantes dobles. */
+  laminationScrews: number;
 }
 
 export interface ShelfUnitResult {

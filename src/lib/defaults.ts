@@ -1,6 +1,7 @@
 import { newId } from './format';
 import { tr } from './i18n';
-import type { ColumnSpec, DoorSpec, DrawerSpec, FurnitureKind, MaleteroSpec, Material, ModestySpec, NicheSpec, PieceEdit, PieceEdits, ShelfUnit } from './types';
+import { LEG_TYPES } from './legs';
+import type { ColumnSpec, DoorSpec, DrawerSpec, FurnitureKind, LegsSpec, MaleteroSpec, Material, ModestySpec, NicheSpec, PieceEdit, PieceEdits, ShelfUnit } from './types';
 
 export const DEFAULT_MATERIAL: Material = {
   brand: 'Egger',
@@ -40,6 +41,7 @@ export const DEFAULT_NICHE: NicheSpec = { enabled: false, width: 1800, height: 2
 export const DEFAULT_MALETERO: MaleteroSpec = { enabled: false, height: 400, dividers: false };
 export const DEFAULT_MODESTY: ModestySpec = { enabled: true, height: 350 };
 export const DEFAULT_DRAWERS: DrawerSpec = { bottom: 'clavado', grooveDepth: 8, grooveOffset: 12, front: 'embutido', slide: 'telescopica' };
+export const DEFAULT_LEGS: LegsSpec = { enabled: false, model: 'plastica-100', height: 110 };
 
 export function column(
   shelves: number,
@@ -58,8 +60,9 @@ export function knee(width: number | null = null): ColumnSpec {
 
 type PresetUnit = Omit<
   ShelfUnit,
-  'id' | 'material' | 'updatedAt' | 'kind' | 'movableClearance' | 'shelfSetback' | 'shopping' | 'progress' | 'pieceEdits' | 'doors' | 'niche' | 'maletero' | 'modesty' | 'drawers'
+  'id' | 'material' | 'updatedAt' | 'kind' | 'movableClearance' | 'shelfSetback' | 'shopping' | 'progress' | 'pieceEdits' | 'doors' | 'niche' | 'maletero' | 'modesty' | 'drawers' | 'legs'
 > & {
+  legs?: Partial<LegsSpec>;
   drawers?: Partial<DrawerSpec>;
   kind?: FurnitureKind;
   doors?: Partial<DoorSpec>;
@@ -570,7 +573,7 @@ export const PRESETS: Preset[] = [
 ];
 
 export function createFromPreset(preset: Preset, material: Material = DEFAULT_MATERIAL): ShelfUnit {
-  const { doors, niche, maletero, modesty, drawers, kind, ...rest } = structuredClone(preset.unit);
+  const { doors, niche, maletero, modesty, drawers, legs, kind, ...rest } = structuredClone(preset.unit);
   return {
     id: newId(),
     ...rest,
@@ -582,6 +585,7 @@ export function createFromPreset(preset: Preset, material: Material = DEFAULT_MA
     maletero: { ...DEFAULT_MALETERO, ...maletero },
     modesty: { ...DEFAULT_MODESTY, ...modesty },
     drawers: { ...DEFAULT_DRAWERS, ...drawers },
+    legs: { ...DEFAULT_LEGS, ...legs },
     material: { ...material },
     shopping: {},
     progress: {},
@@ -605,7 +609,6 @@ export function normalizeMaterial(raw: Partial<Material> | undefined): Material 
   };
 }
 
-/** Completa campos faltantes de muebles guardados con versiones anteriores. */
 /** Cambios del despiece guardados: solo cantidades enteras desde 0 y nombres no vacíos. */
 function normalizePieceEdits(raw: unknown): PieceEdits {
   const out: PieceEdits = {};
@@ -621,6 +624,16 @@ function normalizePieceEdits(raw: unknown): PieceEdits {
   return out;
 }
 
+/** Patas guardadas: modelo conocido y alto positivo. */
+function normalizeLegs(raw: Partial<LegsSpec> | undefined): LegsSpec {
+  const legs = { ...DEFAULT_LEGS, ...raw };
+  if (!LEG_TYPES.some((l) => l.key === legs.model)) legs.model = DEFAULT_LEGS.model;
+  if (!(typeof legs.height === 'number' && Number.isFinite(legs.height) && legs.height > 0)) legs.height = DEFAULT_LEGS.height;
+  legs.enabled = !!legs.enabled;
+  return legs;
+}
+
+/** Completa campos faltantes de muebles guardados con versiones anteriores. */
 export function normalizeUnit(raw: Partial<ShelfUnit> & { prices?: unknown }): ShelfUnit {
   const base = createFromPreset(PRESETS.find((p) => p.key === 'biblioteca')!);
   const { prices: _legacy, ...data } = raw;
@@ -634,6 +647,7 @@ export function normalizeUnit(raw: Partial<ShelfUnit> & { prices?: unknown }): S
     maletero: { ...DEFAULT_MALETERO, ...raw.maletero },
     modesty: { ...DEFAULT_MODESTY, ...raw.modesty },
     drawers: { ...DEFAULT_DRAWERS, ...raw.drawers },
+    legs: normalizeLegs(raw.legs),
     material: normalizeMaterial(raw.material),
     shopping: { ...raw.shopping },
     progress: { ...raw.progress },

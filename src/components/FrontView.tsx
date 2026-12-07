@@ -1,6 +1,7 @@
 import { mm } from '../lib/format';
 import { tr } from '../lib/i18n';
 import { CUP_EDGE_DISTANCE } from '../lib/doors';
+import { legType } from '../lib/legs';
 import { BAR_FRONT, BAR_SPACING, TOPE_HEIGHT } from '../lib/shoes';
 import type { Door, ShelfUnit, ShelfUnitResult } from '../lib/types';
 
@@ -178,6 +179,35 @@ function Dim({
   );
 }
 
+/** Patas regulables vistas de costado o de frente: pie ancho abajo y cuerpo hasta la base. */
+function LegShapes({ xs, height, diameter, Y }: { xs: number[]; height: number; diameter: number; Y: (y: number) => number }) {
+  const foot = Math.min(10, height / 4);
+  return (
+    <g>
+      {xs.map((x) => (
+        <g key={x}>
+          <rect
+            x={x - diameter / 2}
+            y={Y(height)}
+            width={diameter}
+            height={height - foot}
+            fill="var(--muted)"
+            stroke="var(--panel-stroke)"
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+          />
+          <rect x={x - diameter * 0.7} y={Y(foot)} width={diameter * 1.4} height={foot} rx={Math.min(3, foot / 2)} fill="var(--panel-stroke)" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** Columnas distintas de patas vistas desde un lado (las de atrás quedan tapadas por las de adelante). */
+function uniqueSorted(values: number[]): number[] {
+  return [...new Set(values.map((v) => Math.round(v)))].sort((a, b) => a - b);
+}
+
 /** Línea de referencia fina que une la pieza con la cota. */
 function Ext({ x1, y1, x2, y2 }: { x1: number; y1: number; x2: number; y2: number }) {
   return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--dim)" strokeWidth={0.6} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" opacity={0.7} />;
@@ -194,6 +224,7 @@ export function FrontView({ unit, result, fs, scale, showDoors }: Props) {
   const vbH = H + padTop + padBottom;
   const Y = (y: number) => H - y; // y del suelo hacia arriba → coordenadas SVG
   const hasBack = unit.back.mode !== 'ninguno';
+  const legs = result.legs;
 
   return (
     <svg
@@ -233,6 +264,9 @@ export function FrontView({ unit, result, fs, scale, showDoors }: Props) {
 
       {/* Suelo */}
       <line x1={-pad * 0.6} y1={H} x2={W + pad * 0.6} y2={H} stroke="var(--muted)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+
+      {/* Patas regulables (se ven las de adelante) */}
+      {legs && <LegShapes xs={uniqueSorted(legs.positions.map((p) => p.x))} height={legs.height} diameter={legType(legs.model).diameter} Y={Y} />}
 
       {/* Paneles */}
       {result.panels.map((p, i) => (
@@ -428,7 +462,7 @@ export function FrontView({ unit, result, fs, scale, showDoors }: Props) {
               {mm(k.height)}
             </text>
             <text x={cx} y={Y(ly) + fs * 1.36} fontSize={fs * 0.75} textAnchor="middle" style={{ fill: 'var(--muted)' }}>
-              {tr('piernas', 'legs')}
+              {tr('piernas', 'legroom')}
             </text>
           </g>
         );
@@ -485,6 +519,8 @@ export function FrontView({ unit, result, fs, scale, showDoors }: Props) {
       {unit.plinth.enabled && result.bases.length > 0 && (
         <Dim x1={W + pad * 0.35} y1={Y(unit.plinth.height)} x2={W + pad * 0.35} y2={H} label={mm(unit.plinth.height)} fs={fs * 0.85} side="right" />
       )}
+      {/* Patas a la derecha: del suelo a la base del mueble */}
+      {legs && <Dim x1={W + pad * 0.35} y1={Y(legs.height)} x2={W + pad * 0.35} y2={H} label={mm(legs.height)} fs={fs * 0.85} side="right" />}
 
       {/* Luz de cada columna abajo */}
       {result.columns.map((col) => (
@@ -526,6 +562,8 @@ export function SideView({ unit, result, fs, scale, showDoors, column = 0 }: Pro
   const knee = col?.knee ? result.knees.find((k) => k.column === col.index) : undefined;
   const shelfDepth = knee ? col.compartments[0].depth : (shelfY[0]?.depth ?? result.shelfDepth - result.frontInset);
   const sideTop = unit.top === 'sobre' ? H - t : H;
+  // Con patas la caja arranca más arriba.
+  const lift = result.legs?.height ?? 0;
   const sideDoor = knee ? undefined : (result.doors.doors.find((d) => d.column === 0 || d.column === null) ?? result.doors.doors[0]);
 
   return (
@@ -539,7 +577,11 @@ export function SideView({ unit, result, fs, scale, showDoors, column = 0 }: Pro
     >
       <line x1={-pad - extra} y1={H} x2={D + pad} y2={H} stroke="var(--muted)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
       {/* Lateral visto desde adentro */}
-      <rect x={0} y={Y(sideTop)} width={carcassDepth} height={sideTop} fill="var(--panel-shade)" stroke="var(--panel-stroke)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      <rect x={0} y={Y(sideTop)} width={carcassDepth} height={sideTop - lift} fill="var(--panel-shade)" stroke="var(--panel-stroke)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      {/* Patas: x = 0 es el frente */}
+      {result.legs && (
+        <LegShapes xs={uniqueSorted(result.legs.positions.map((p) => D - p.z))} height={lift} diameter={legType(result.legs.model).diameter} Y={Y} />
+      )}
       {/* Techo */}
       <rect x={0} y={0} width={carcassDepth} height={t} fill="var(--panel)" stroke="var(--panel-stroke)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
       {/* Piso */}
@@ -701,7 +743,7 @@ export function SideView({ unit, result, fs, scale, showDoors, column = 0 }: Pro
           x={backX}
           y={mode === 'clavado' ? 1 : Y(result.interior.topY + unit.back.grooveDepth - 1)}
           width={tb}
-          height={mode === 'clavado' ? H - 2 : result.interior.height + 2 * (unit.back.grooveDepth - 1)}
+          height={mode === 'clavado' ? H - lift - 2 : result.interior.height + 2 * (unit.back.grooveDepth - 1)}
           fill="var(--core-line)"
         />
       )}

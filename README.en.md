@@ -75,8 +75,17 @@ Enter the size of the unit (or of the alcove, if it is built in) and the app giv
   and screwed together from below) so they don't sag under weight. The cut list asks for
   both layers, the plan and 3D view draw them at their real thickness, and the assembly
   steps and shopping list add the glue and the screws that join the layers.
-- **Warnings**: shelves too long that will sag (and whether making them double helps), tall
-  units that must be fixed to the wall, pieces that do not fit on the board, and so on.
+- **Adjustable legs**: the base of the unit can be a plinth, adjustable legs or straight on
+  the floor. You choose the leg type (M8 levelers, 100 or 150 mm plastic legs, 100 mm metal
+  legs or another one) and the height they are set to. That height goes into the
+  dimensions: the overall height of the unit includes the legs, so the side panels,
+  dividers and back panel come out shorter and the bottom panel sits raised. The plan
+  draws the legs with their dimension and shows where each one goes; the marks for shelves,
+  hinges and slides are measured from the bottom of the side panel. The assembly adds the
+  step to fit and level them, and the shopping list adds the legs with their screws (or
+  threaded inserts for the levelers).
+- **Warnings**: shelves too long that will sag (and whether making them double helps), legs
+  set outside their range, tall units that must be fixed to the wall, pieces that do not fit on the board, and so on.
 
 Your units are saved automatically in the browser. From the **⋯** menu you can duplicate
 or delete them, or download a `.json` backup to move them to another computer.
@@ -87,15 +96,16 @@ All measurements are in millimeters.
 
 | Piece | Size |
 | --- | --- |
-| Side panels | Total height (minus one thickness if the top sits **on** the sides) × unit depth |
+| Side panels | Total height (minus one thickness if the top sits **on** the sides, and minus the leg height) × unit depth |
 | Top | Between the sides: width − 2 thicknesses. On the sides: total width |
 | Bottom | Width − 2 thicknesses. With a plinth it is raised to the plinth height |
 | Plinth | Width − 2 thicknesses × plinth height |
+| Adjustable legs | No plinth: the box sits at the leg height. Two rows (60 mm from the front and 50 mm from the back of the box), 50 mm from each side and at most 700 mm apart; two more under each loose side of a desk |
 | Dividers | Inside height (bottom to top) |
 | Fixed shelves | Clear width of the column |
 | Adjustable shelves | Clear width of the column − clearance (2 mm by default) |
 | Double shelves | 2 identical layers per shelf (fixed or adjustable); the shelf takes up 2 thicknesses in height |
-| Nailed-on back | Width − 2 × height − 2 (1 mm inside each edge) |
+| Nailed-on back | Width − 2 × box height − 2 (1 mm inside each edge) |
 | Back in a groove | Inside clear space + 2 × (groove depth − 1) each way |
 | Full overlay door | Covers the whole side panel and half a divider: covered width ÷ doors − gap (3 mm) |
 | Inset door | (Clear width of the column − gaps) ÷ doors; clear height − 2 gaps |

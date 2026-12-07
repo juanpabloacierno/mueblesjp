@@ -4,6 +4,7 @@ import { HINGE_LABEL } from './doors';
 import { mm, money, num } from './format';
 import { tr } from './i18n';
 import { laminationScrew, laminationScrewSize } from './shelf';
+import { legLabel, legType } from './legs';
 import type { HingeType, Material, ShelfUnit, ShelfUnitResult } from './types';
 
 export type ShoppingCategory = 'placas' | 'herrajes' | 'fijaciones' | 'insumos' | 'herramientas';
@@ -348,7 +349,33 @@ export function buildShoppingList(unit: ShelfUnit, result: ShelfUnitResult, summ
     defaultOn: tall,
     optional: !tall,
   });
-  if (!unit.plinth.enabled) {
+  const legs = result.legs;
+  if (legs) {
+    const front = legs.positions.filter((p) => p.z === Math.max(...legs.positions.map((q) => q.z))).length;
+    add({
+      key: `pata-${legs.model}`,
+      category: 'herrajes',
+      name: legLabel(legs.model),
+      qty: legs.positions.length,
+      unit: 'u',
+      note: tr(
+        `Reguladas a ${mm(legs.height)} mm · ${front} adelante y ${legs.positions.length - front} atrás`,
+        `Set to ${mm(legs.height)} mm · ${front} at the front and ${legs.positions.length - front} at the back`,
+      ),
+      defaultOn: true,
+    });
+    if (legType(legs.model).fixing === 'rosca') {
+      add({
+        key: 'tuerca-insercion-m8',
+        category: 'herrajes',
+        name: tr('Tuercas de inserción M8', 'M8 threaded inserts'),
+        qty: legs.positions.length,
+        unit: 'u',
+        note: tr('Una por nivelador, en un agujero de 10 mm por debajo', 'One per leveler, in a 10 mm hole from underneath'),
+        defaultOn: true,
+      });
+    }
+  } else if (!unit.plinth.enabled) {
     add({
       key: 'regaton',
       category: 'herrajes',
@@ -384,17 +411,19 @@ export function buildShoppingList(unit: ShelfUnit, result: ShelfUnitResult, summ
   const trackScrews = sliding ? 2 * Math.max(1, result.doors.trackSets) * (Math.ceil(result.doors.trackLength / 150) + 1) : 0;
   const slideScrews = drawerCount * 12;
   const supportScrews = rodSupports * 3;
+  const legScrews = c.legScrews;
   add({
     key: 'tornillo-3.5x16',
     category: 'fijaciones',
     name: tr('Tornillos 3,5 × 16 mm', 'Screws 3.5 × 16 mm'),
-    qty: hingeScrews + trackScrews + slideScrews + supportScrews + lamFor('tornillo-3.5x16'),
+    qty: hingeScrews + trackScrews + slideScrews + supportScrews + legScrews + lamFor('tornillo-3.5x16'),
     unit: 'u',
     note: [
       hingeScrews ? tr('4 por bisagra', '4 per hinge') : '',
       trackScrews ? tr('rieles cada 15 cm', 'tracks every 15 cm') : '',
       slideScrews ? tr('12 por par de correderas', '12 per pair of slides') : '',
       supportScrews ? tr('3 por soporte de barra', '3 per rod support') : '',
+      legScrews ? tr('4 por pata', '4 per leg') : '',
       lamFor('tornillo-3.5x16') ? lamNote : '',
     ]
       .filter(Boolean)

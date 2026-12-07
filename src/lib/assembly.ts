@@ -6,6 +6,7 @@ import { resolveUnit } from './resolve';
 import { buildScene, type SceneBox } from './scene';
 import { laminationScrew, laminationScrewSize, laminationScrewsPerShelf, screwsPerJoint } from './shelf';
 import { buildSteps, type Step } from './steps';
+import { legLabel, legType } from './legs';
 import type { BaseSegment, HingeType, Piece, ShelfUnit, ShelfUnitResult, SlideType } from './types';
 
 /** Herrajes que aparecen en las instrucciones, cada uno con su dibujito. */
@@ -23,7 +24,9 @@ export type HardwareKind =
   | 'escuadra'
   | 'tarugo'
   | 'riel'
-  | 'ruedas';
+  | 'ruedas'
+  | 'pata'
+  | 'tuerca';
 
 export interface HardwareUse {
   kind: HardwareKind;
@@ -93,6 +96,10 @@ function hardwareLabel(kind: HardwareKind): string {
       return tr('Riel', 'Track');
     case 'ruedas':
       return tr('Juego de ruedas', 'Wheel set');
+    case 'pata':
+      return tr('Pata regulable', 'Adjustable leg');
+    case 'tuerca':
+      return tr('Tuerca de inserción M8', 'M8 threaded insert');
   }
 }
 
@@ -427,6 +434,26 @@ export function buildAssembly(input: ShelfUnit, r: ShelfUnitResult, summary: Sum
       pieceNames: ['Fondo', 'Fondo (parte)'],
       hardware: unit.back.mode === 'clavado' ? hw('clavo', Math.max(0, r.counts.backNails - drawerNails)) : [],
     });
+  }
+
+  // --- Patas regulables (con la caja acostada; si se arma de pie, van primero) ---
+  const legsText = text('patas');
+  if (legsText && r.legs) {
+    const legBoxes = take((b) => b.name === 'Pata');
+    const count = r.legs.positions.length;
+    const threaded = legType(r.legs.model).fixing === 'rosca';
+    const legsStep: Omit<AssemblyStep, 'pieces'> = {
+      key: 'a-patas',
+      title: legsText.title,
+      detail: legsText.detail,
+      add: legBoxes,
+      explode: { x: 0, y: -Math.max(r.legs.height * 2, 150), z: 0 },
+      view: 'frente',
+      hardware: [...hw('pata', count, legLabel(r.legs.model)), ...(threaded ? hw('tuerca', count) : hw('tornillo-chico', r.counts.legScrews))],
+    };
+    const upright = unit.niche.enabled && r.diagonal > unit.niche.height;
+    if (upright) steps.unshift({ ...legsStep, pieces: [] });
+    else push(legsStep);
   }
 
   const parar = text('parar');

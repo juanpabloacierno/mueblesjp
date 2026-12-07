@@ -42,6 +42,13 @@ function units(): ShelfUnit[] {
   twoTone.material.interior.enabled = true;
   twoTone.maletero.enabled = true;
   list.push(twoTone);
+  // Patas regulables: con base atornillada en un escritorio (costado suelto) y niveladores.
+  const desk = createFromPreset(PRESETS.find((p) => p.key === 'escritorio-cajonera')!);
+  desk.legs = { enabled: true, model: 'plastica-100', height: 110 };
+  list.push(desk);
+  const leveled = createFromPreset(PRESETS.find((p) => p.key === 'biblioteca-empotrada')!);
+  leveled.legs = { enabled: true, model: 'nivelador', height: 25 };
+  list.push(leveled);
   return list;
 }
 

@@ -3,6 +3,7 @@ import { HINGE_LABEL, compartmentBehindInsetDoor, computeDoors, shelfBehindInset
 import { mm, pieceCode } from './format';
 import { tr } from './i18n';
 import { finishFor, materialFor, pieceGroup } from './catalog';
+import { LEG_FRONT_INSET, LEG_SIDE_INSET, legLabel, legRange, legType, legsPerRow } from './legs';
 import { resolveUnit } from './resolve';
 import { SHOE_ANGLE_DEG, TOPE_HEIGHT, layoutShoeRack, slopeWidth } from './shoes';
 import type {
@@ -20,6 +21,7 @@ import type {
   FastenerCounts,
   Finish,
   FrontPanel,
+  LegsResult,
   Piece,
   PieceMaterial,
   ShelfPosition,
@@ -203,7 +205,7 @@ export function layoutDrawers(p: DrawerLayoutInput): DrawerResult | string {
     slideCenters: boxBottoms.map((b, i) => Math.round(b + boxHs[i] / 2)),
   };
 }
-const EMPTY_COUNTS: FastenerCounts = { screwsPerJoint: 0, joints: 0, screws: 0, visibleScrews: 0, shelfPins: 0, backNails: 0, laminationScrews: 0 };
+const EMPTY_COUNTS: FastenerCounts = { screwsPerJoint: 0, joints: 0, screws: 0, visibleScrews: 0, shelfPins: 0, backNails: 0, laminationScrews: 0, legScrews: 0 };
 
 export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
   const unit = resolveUnit(input);
@@ -214,14 +216,18 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
   const warnings: Warning[] = [];
 
   const zh = unit.plinth.enabled ? unit.plinth.height : 0;
+  // Patas regulables: el alto total las incluye y la caja queda elevada sobre ellas.
+  const lift = unit.legs?.enabled ? Math.max(0, unit.legs.height) : 0;
+  // Cara de abajo del piso, desde el suelo.
+  const floorY = lift + zh;
   const backMode = unit.back.mode;
   const carcassDepth = backMode === 'clavado' ? D - tb : D;
   const backInset = backMode === 'ranurado' ? unit.back.grooveOffset + tb : 0;
   const interiorDepth = carcassDepth - backInset;
   const frontInset = unit.doors.type === 'corrediza' ? unit.doors.trackDepth : 0;
   const shelfDepth = interiorDepth - unit.shelfSetback;
-  const sideHeight = unit.top === 'sobre' ? H - t : H;
-  const baseY = zh + t;
+  const sideHeight = (unit.top === 'sobre' ? H - t : H) - lift;
+  const baseY = floorY + t;
   const topY = H - t;
   const interiorHeight = topY - baseY;
   const interiorWidth = W - 2 * t;
@@ -251,6 +257,7 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
     warnings,
     size: { width: W, height: H, depth: D },
     columnsTop,
+    legs: null,
     maletero: null,
     diagonal,
     rods: [],
@@ -263,7 +270,12 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
     warnings.push({ level: 'error', text: tr(`El ancho (${mm(W)} mm) no alcanza para ${n} columnas con melamina de ${mm(t)} mm.`, `The width (${mm(W)} mm) is not enough for ${n} columns with ${mm(t)} mm melamine.`) });
   }
   if (interiorHeight < 20) {
-    warnings.push({ level: 'error', text: tr(`El alto (${mm(H)} mm) es muy poco para el zócalo, el piso y el techo.`, `The height (${mm(H)} mm) is too small for the plinth, bottom and top.`) });
+    warnings.push({
+      level: 'error',
+      text: lift
+        ? tr(`El alto (${mm(H)} mm) es muy poco para las patas de ${mm(lift)} mm, el piso y el techo.`, `The height (${mm(H)} mm) is too small for the ${mm(lift)} mm legs, bottom and top.`)
+        : tr(`El alto (${mm(H)} mm) es muy poco para el zócalo, el piso y el techo.`, `The height (${mm(H)} mm) is too small for the plinth, bottom and top.`),
+    });
   }
   if (shelfDepth - frontInset < 20) {
     warnings.push({
@@ -405,7 +417,7 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
             ? {
                 left: x - (i === 0 ? t : t / 2),
                 right: x + widths[i] + (i === n - 1 ? t : t / 2),
-                bottom: j === 0 ? zh : bottom - st / 2,
+                bottom: j === 0 ? floorY : bottom - st / 2,
                 top: j === k ? (maleteroShelfBottom !== null ? maleteroShelfBottom + t / 2 : unit.top === 'entre' ? H : H - t) : bottom + g + st / 2,
               }
             : null;
@@ -460,8 +472,11 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
     .filter((c) => c.knee)
     .map((c) => ({ column: c.index, x: c.x, width: c.width, height: columnsTop, modesty: modestyH ? { y: columnsTop - modestyH, h: modestyH } : null }));
 
+  // --- Patas regulables ---
+  const legs = lift ? layoutLegs(unit, bases, dividers, n, carcassDepth, warnings) : null;
+
   // --- Puertas ---
-  const doorCalc = computeDoors({ unit, columns, baseY, topY, zh, interiorWidth, maleteroShelfBottom });
+  const doorCalc = computeDoors({ unit, columns, baseY, topY, zh: floorY, interiorWidth, maleteroShelfBottom });
   warnings.push(...doorCalc.warnings);
   const doors = doorCalc.result;
   // Los frentes de cajón superpuestos suman su espesor por delante, como las puertas superpuestas.
@@ -504,8 +519,9 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
     qty: 2,
     length: sideHeight,
     width: carcassDepth,
-    edges: { long: 1, short: unit.top === 'entre' ? 1 : 0 },
-    notes: [tr('Veta vertical', 'Vertical grain')],
+    // Con patas se ve el canto de abajo.
+    edges: { long: 1, short: ((unit.top === 'entre' ? 1 : 0) + (lift ? 1 : 0)) as Edges['short'] },
+    notes: lift ? [tr('Veta vertical', 'Vertical grain'), tr(`Apoya sobre las patas, a ${mm(lift)} mm del suelo`, `Stands on the legs, ${mm(lift)} mm off the floor`)] : [tr('Veta vertical', 'Vertical grain')],
   });
   if (unit.top === 'entre') {
     add({ name: 'Techo', qty: 1, length: interiorWidth, width: carcassDepth, edges: { long: 1, short: 0 } });
@@ -531,9 +547,14 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
   const fullDividers = dividers.filter((d) => d.full).length;
   const plainDividers = dividers.length - fullDividers;
   if (fullDividers > 0) {
-    const notes = [tr('Veta vertical', 'Vertical grain'), tr('Llega al suelo: es el costado del hueco para las piernas', 'Reaches the floor: it is the side of the knee space')];
+    const notes = [
+      tr('Veta vertical', 'Vertical grain'),
+      lift
+        ? tr('Baja hasta las patas: es el costado del hueco para las piernas', 'Goes down to the legs: it is the side of the knee space')
+        : tr('Llega al suelo: es el costado del hueco para las piernas', 'Reaches the floor: it is the side of the knee space'),
+    ];
     if (backMode === 'ranurado') notes.push(tr('Lleva la ranura del fondo', 'Has the back panel groove'));
-    add({ name: 'Lateral interior', qty: fullDividers, length: columnsTop, width: carcassDepth, edges: { long: 1, short: 0 }, notes });
+    add({ name: 'Lateral interior', qty: fullDividers, length: columnsTop - lift, width: carcassDepth, edges: { long: 1, short: lift ? 1 : 0 }, notes });
   }
   if (plainDividers > 0) {
     const notes = [tr('Veta vertical', 'Vertical grain')];
@@ -711,7 +732,7 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
       // Clavado: de la cara de afuera de un costado a la del otro.
       const left = b.from === 0 ? 0 : dividers[b.from - 1].left;
       const right = b.to === n - 1 ? W : dividers[b.to].left + t;
-      const backLen = backMode === 'clavado' ? H - 2 : interiorHeight + 2 * g;
+      const backLen = backMode === 'clavado' ? H - lift - 2 : interiorHeight + 2 * g;
       const backWid = backMode === 'clavado' ? right - left - 2 : b.w + 2 * g;
       const joints = backMode === 'clavado' ? dividers.filter((d) => d.index >= b.from && d.index < b.to).map((d) => d.left + t / 2 - 1 - left) : [];
       const parts = splitBack(backLen, backWid, board.length, board.width, joints);
@@ -746,18 +767,18 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
 
   // --- Plano de frente ---
   const panels: FrontPanel[] = [
-    { role: 'lateral', x: 0, y: 0, w: t, h: sideHeight },
-    { role: 'lateral', x: W - t, y: 0, w: t, h: sideHeight },
+    { role: 'lateral', x: 0, y: lift, w: t, h: sideHeight },
+    { role: 'lateral', x: W - t, y: lift, w: t, h: sideHeight },
     unit.top === 'entre'
       ? { role: 'techo', x: t, y: H - t, w: interiorWidth, h: t }
       : { role: 'techo', x: 0, y: H - t, w: W, h: t },
   ];
   for (const b of bases) {
-    panels.push({ role: 'piso', x: b.x, y: zh, w: b.w, h: t });
+    panels.push({ role: 'piso', x: b.x, y: floorY, w: b.w, h: t });
     if (unit.plinth.enabled) panels.push({ role: 'zocalo', x: b.x, y: 0, w: b.w, h: zh, recessed: unit.plinth.setback > 0 });
   }
   for (const d of dividers) {
-    if (d.full) panels.push({ role: 'lateral', x: d.left, y: 0, w: t, h: columnsTop });
+    if (d.full) panels.push({ role: 'lateral', x: d.left, y: lift, w: t, h: columnsTop - lift });
     else panels.push({ role: 'divisor', x: d.left, y: baseY, w: t, h: columnHeight, recessed: frontInset > 0 });
   }
   for (const k of knees) {
@@ -956,16 +977,73 @@ export function computeShelfUnit(input: ShelfUnit): ShelfUnitResult {
     shelfDepth,
     frontInset,
     doors,
-    counts: countFasteners(unit, columns, dividers, bases, knees, carcassDepth, columnHeight, drawers, shoeRacks),
+    counts: countFasteners(unit, columns, dividers, bases, knees, carcassDepth, columnHeight, drawers, shoeRacks, legs),
     warnings,
     size: { width: W, height: H, depth: D },
     columnsTop,
+    legs,
     maletero: mal && maleteroShelfBottom !== null ? { shelfBottom: maleteroShelfBottom, shelfTop: maleteroShelfBottom + t, height: mal.height } : null,
     diagonal,
     rods,
     drawers,
     shoeRacks,
   };
+}
+
+/**
+ * Dónde va cada pata: dos filas (adelante y atrás) bajo cada tramo con piso, repartidas cada
+ * 700 mm como mucho, y dos bajo cada costado que queda suelto junto a un hueco para las piernas.
+ */
+function layoutLegs(unit: ShelfUnit, bases: BaseSegment[], dividers: DividerPosition[], n: number, carcassDepth: number, warnings: Warning[]): LegsResult {
+  const t = unit.material.thickness;
+  const W = unit.width;
+  const D = unit.depth;
+  const { model, height } = unit.legs;
+  const type = legType(model);
+  // Fila de atrás: desde la cara de atrás de la caja (el fondo clavado va por fuera).
+  const backZ = D - carcassDepth + LEG_SIDE_INSET;
+  const frontZ = D - LEG_FRONT_INSET;
+  const positions: { x: number; z: number }[] = [];
+  const covered: [number, number][] = [];
+  for (const b of bases) {
+    const left = b.from === 0 ? 0 : dividers[b.from - 1].left;
+    const right = b.to === n - 1 ? W : dividers[b.to].left + t;
+    covered.push([left, right]);
+    const count = legsPerRow(right - left);
+    const span = right - left - 2 * LEG_SIDE_INSET;
+    for (let i = 0; i < count; i++) {
+      const x = Math.round(left + LEG_SIDE_INSET + (span * i) / (count - 1));
+      positions.push({ x, z: frontZ }, { x, z: backZ });
+    }
+  }
+  // Costados que bajan solos (laterales o laterales interiores junto a un hueco para las piernas).
+  const uprights = [0, ...dividers.filter((d) => d.full).map((d) => d.left), W - t];
+  const loose = uprights.filter((left) => !covered.some(([a, b]) => left >= a && left + t <= b));
+  for (const left of loose) {
+    const x = left + t / 2;
+    positions.push({ x, z: frontZ }, { x, z: backZ });
+  }
+  positions.sort((a, b) => a.z - b.z || a.x - b.x);
+
+  if (type.min !== null && type.max !== null && (height < type.min || height > type.max)) {
+    warnings.push({
+      level: 'aviso',
+      text: tr(
+        `${legLabel(model)}: ${legRange(model)}, y elegiste ${mm(height)} mm. Cambia el alto o el tipo de pata.`,
+        `${legLabel(model)}: ${legRange(model)}, and you chose ${mm(height)} mm. Change the height or the leg type.`,
+      ),
+    });
+  }
+  if (loose.length > 0 && type.fixing === 'base') {
+    warnings.push({
+      level: 'info',
+      text: tr(
+        `Los costados del hueco para las piernas miden ${mm(t)} mm de espesor: la base de las patas no entra en el canto. Atornilla un taco de 40 × 40 mm por dentro, al pie de cada uno, o usa niveladores.`,
+        `The sides of the knee space are ${mm(t)} mm thick: the leg plates do not fit on the edge. Screw a 40 × 40 mm block inside, at the foot of each one, or use levelers.`,
+      ),
+    });
+  }
+  return { model, height, positions };
 }
 
 interface BackPart {
@@ -1088,6 +1166,7 @@ function countFasteners(
   columnHeight: number,
   drawers: DrawerResult[],
   shoeRacks: ShoeRackResult[],
+  legs: LegsResult | null,
 ): FastenerCounts {
   const spj = screwsPerJoint(carcassDepth);
   const n = columns.length;
@@ -1133,10 +1212,12 @@ function countFasteners(
         (b.to - b.from) * columnHeight +
         (unit.plinth.enabled ? b.w : 0) +
         (mal ? b.w + malDividers * unit.maletero.height : 0);
-      backNails += Math.ceil((2 * (right - left + unit.height)) / 150 + inner / 200);
+      backNails += Math.ceil((2 * (right - left + unit.height - (legs?.height ?? 0))) / 150 + inner / 200);
     }
   }
   // Fondos de cajón clavados cada 10 cm (en ranura no llevan clavos).
   if (unit.drawers.bottom !== 'ranura') backNails += drawers.reduce((s, d) => s + d.count * Math.ceil((2 * (d.boxW + d.slide)) / 100), 0);
-  return { screwsPerJoint: spj, joints: joints + plinthPieces * 2, screws, visibleScrews, shelfPins: (movable + flatShoeShelves) * 4, backNails, laminationScrews };
+  // Patas con base: 4 tornillos cada una. Los niveladores van en tuercas de inserción.
+  const legScrews = legs && legType(legs.model).fixing === 'base' ? legs.positions.length * 4 : 0;
+  return { screwsPerJoint: spj, joints: joints + plinthPieces * 2, screws, visibleScrews, shelfPins: (movable + flatShoeShelves) * 4, backNails, laminationScrews, legScrews };
 }

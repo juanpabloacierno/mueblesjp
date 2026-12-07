@@ -21,13 +21,15 @@ function meshFor(b: SceneBox, offset: THREE.Vector3, isNew: boolean): THREE.Obje
   if (b.shape === 'cylinder') {
     geom = new THREE.CylinderGeometry(b.h / 2, b.h / 2, b.w, 16);
     geom.rotateZ(Math.PI / 2);
+  } else if (b.shape === 'post') {
+    geom = new THREE.CylinderGeometry(b.w / 2, b.w / 2, b.h, 16);
   } else {
     geom = new THREE.BoxGeometry(b.w, b.h, b.d);
   }
   const fill = metal ? 0xdadde1 : isNew ? NEW_FILL : 0xffffff;
   const mat = new THREE.MeshLambertMaterial({ color: fill, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const mesh = new THREE.Mesh(geom, mat);
-  if (!metal || b.shape !== 'cylinder') {
+  if (!metal || b.shape === 'box' || !b.shape) {
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geom, 20), new THREE.LineBasicMaterial({ color: isNew ? NEW_EDGE : OLD_EDGE }));
     mesh.add(edges);
   }

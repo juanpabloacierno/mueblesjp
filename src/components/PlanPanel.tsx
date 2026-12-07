@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CUP_EDGE_DISTANCE, PLATE_FRONT_DISTANCE } from '../lib/doors';
 import { mm } from '../lib/format';
+import { legLabel } from '../lib/legs';
 import { tr } from '../lib/i18n';
 import { SHOE_LABEL } from '../lib/shoes';
-import type { DrawerResult, KneeResult, ShelfUnit, ShelfUnitResult, SlideType } from '../lib/types';
+import type { DrawerResult, KneeResult, LegsResult, ShelfUnit, ShelfUnitResult, SlideType } from '../lib/types';
 import { FRONT_PAD, FrontView, SIDE_PAD, SideView, sideExtra } from './FrontView';
 import { Segmented } from './ui';
 
@@ -108,7 +109,7 @@ export function layoutViews(unit: ShelfUnit, containerWidth: number, maxHeight: 
 }
 
 /** Filas de la lista de espacios para un hueco para las piernas. */
-function KneeRows({ knee, label }: { knee: KneeResult; label: string }) {
+function KneeRows({ knee, label, lift }: { knee: KneeResult; label: string; lift: number }) {
   return (
     <>
       <dt>
@@ -120,9 +121,13 @@ function KneeRows({ knee, label }: { knee: KneeResult; label: string }) {
       </dd>
       {knee.modesty && (
         <>
-          <dt>{tr('Faldón: alto · borde de abajo desde el suelo', 'Modesty panel: height · bottom edge from the floor')}</dt>
+          <dt>
+            {lift
+              ? tr('Faldón: alto · borde de abajo desde abajo del costado', 'Modesty panel: height · bottom edge from the bottom of the side')
+              : tr('Faldón: alto · borde de abajo desde el suelo', 'Modesty panel: height · bottom edge from the floor')}
+          </dt>
           <dd>
-            {mm(knee.modesty.h)} · {mm(knee.modesty.y)}
+            {mm(knee.modesty.h)} · {mm(knee.modesty.y - lift)}
           </dd>
         </>
       )}
@@ -131,7 +136,7 @@ function KneeRows({ knee, label }: { knee: KneeResult; label: string }) {
 }
 
 /** Texto del hueco para las piernas en el bloque de su columna. */
-function KneeNote({ knee }: { knee: KneeResult | undefined }) {
+function KneeNote({ knee, lift }: { knee: KneeResult | undefined; lift: number }) {
   if (!knee) return null;
   return (
     <p className="field-hint" style={{ margin: 0 }}>
@@ -140,11 +145,64 @@ function KneeNote({ knee }: { knee: KneeResult | undefined }) {
         `Knee space: ${mm(knee.width)} × ${mm(knee.height)} mm (width × height), from the floor to the top. No bottom panel, shelves or back panel.`,
       )}
       {knee.modesty &&
-        ` ${tr(
-          `Faldón de ${mm(knee.modesty.h)} mm atrás, contra la tapa: marca en los dos costados la línea de su borde de abajo, a ${mm(knee.modesty.y)} mm del suelo.`,
-          `${mm(knee.modesty.h)} mm modesty panel at the back, against the top: mark the line of its bottom edge on both sides, ${mm(knee.modesty.y)} mm from the floor.`,
-        )}`}
+        ` ${
+          lift
+            ? tr(
+                `Faldón de ${mm(knee.modesty.h)} mm atrás, contra la tapa: marca en los dos costados la línea de su borde de abajo, a ${mm(knee.modesty.y - lift)} mm del extremo de abajo de cada costado.`,
+                `${mm(knee.modesty.h)} mm modesty panel at the back, against the top: mark the line of its bottom edge on both sides, ${mm(knee.modesty.y - lift)} mm from the bottom end of each side.`,
+              )
+            : tr(
+                `Faldón de ${mm(knee.modesty.h)} mm atrás, contra la tapa: marca en los dos costados la línea de su borde de abajo, a ${mm(knee.modesty.y)} mm del suelo.`,
+                `${mm(knee.modesty.h)} mm modesty panel at the back, against the top: mark the line of its bottom edge on both sides, ${mm(knee.modesty.y)} mm from the floor.`,
+              )
+        }`}
     </p>
+  );
+}
+
+/** Dónde van las patas: por fila, distancia al frente y centros desde la izquierda. */
+function LegsBlock({ legs, depth }: { legs: LegsResult; depth: number }) {
+  const rows = [...new Set(legs.positions.map((p) => p.z))].sort((a, b) => b - a);
+  return (
+    <div className="space-block">
+      <h4>
+        {tr('Patas regulables', 'Adjustable legs')} ·{' '}
+        <span className="num">
+          {legs.positions.length} × {mm(legs.height)} mm
+        </span>
+      </h4>
+      <div className="table-wrap">
+        <table className="compact">
+          <thead>
+            <tr>
+              <th>{tr('Fila', 'Row')}</th>
+              <th className="n">{tr('Centro, desde el frente', 'Center, from the front')}</th>
+              <th className="n">{tr('Centros, desde la izquierda', 'Centers, from the left')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((z, i) => (
+              <tr key={z}>
+                <td>{i === 0 ? tr('Adelante', 'Front') : i === rows.length - 1 ? tr('Atrás', 'Back') : tr('Medio', 'Middle')}</td>
+                <td className="n">{mm(Math.round(depth - z))}</td>
+                <td className="n">
+                  {legs.positions
+                    .filter((p) => p.z === z)
+                    .map((p) => mm(p.x))
+                    .join(' · ')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="field-hint" style={{ margin: '6px 0 0' }}>
+        {tr(
+          `${legLabel(legs.model)}, reguladas a ${mm(legs.height)} mm del suelo a la base del mueble. Márcalas por debajo, con el mueble acostado.`,
+          `${legLabel(legs.model)}, set to ${mm(legs.height)} mm from the floor to the base of the unit. Mark them underneath, with the unit lying down.`,
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -158,6 +216,9 @@ export function PlanPanel({ unit, result }: Props) {
   const sideCol = Math.min(sideColumn, result.columns.length - 1);
   const doors = result.doors.doors;
   const showDoors = doors.length > 0 && doorView === 'con';
+  // Con patas, las marcas se miden desde abajo del lateral (sin las patas).
+  const lift = result.legs?.height ?? 0;
+  const fromBottom = lift ? tr('Desde abajo del lateral', 'From the bottom of the side') : tr('Desde el suelo', 'From the floor');
   const depths = [...new Set(result.columns.flatMap((c) => c.shelves.map((sh) => sh.depth)))].sort((a, b) => b - a);
   const shelfDepthLabel = depths.length ? depths.map((d) => mm(d)).join(' / ') : mm(result.shelfDepth - result.frontInset);
   const fullDividers = result.dividers.filter((d) => d.full).length;
@@ -229,6 +290,11 @@ export function PlanPanel({ unit, result }: Props) {
               <i className="swatch" style={{ background: 'var(--back)' }} /> {tr('Fondo', 'Back panel')}
             </span>
           )}
+          {result.legs && (
+            <span>
+              <i className="swatch" style={{ background: 'var(--muted)' }} /> {tr('Pata regulable', 'Adjustable leg')}
+            </span>
+          )}
           {result.knees.some((k) => k.modesty) && (
             <span>
               <i className="swatch" style={{ background: 'var(--panel-shade)' }} /> {tr('Faldón (atrás)', 'Modesty panel (at the back)')}
@@ -288,13 +354,27 @@ export function PlanPanel({ unit, result }: Props) {
                 <dd>{mm(result.interior.height)}</dd>
               </>
             )}
+            {result.legs && (
+              <>
+                <dt>{tr('Alto de la caja, sin las patas', 'Height of the box, without the legs')}</dt>
+                <dd>{mm(unit.height - result.legs.height)}</dd>
+                <dt>{tr('Patas: cantidad · alto, del suelo a la base del mueble', 'Legs: count · height, from the floor to the base of the unit')}</dt>
+                <dd>
+                  {result.legs.positions.length} · {mm(result.legs.height)}
+                </dd>
+              </>
+            )}
             {result.knees.map((k) => (
-              <KneeRows key={k.column} knee={k} label={result.columns.length > 1 ? tr(` (columna ${k.column + 1})`, ` (column ${k.column + 1})`) : ''} />
+              <KneeRows key={k.column} knee={k} lift={lift} label={result.columns.length > 1 ? tr(` (columna ${k.column + 1})`, ` (column ${k.column + 1})`) : ''} />
             ))}
             {result.maletero && (
               <>
-                <dt>{tr('Estante maletero, cara de abajo desde el suelo', 'Top storage shelf, underside from the floor')}</dt>
-                <dd>{mm(result.maletero.shelfBottom)}</dd>
+                <dt>
+                  {lift
+                    ? tr('Estante maletero, cara de abajo desde abajo del lateral', 'Top storage shelf, underside from the bottom of the side')
+                    : tr('Estante maletero, cara de abajo desde el suelo', 'Top storage shelf, underside from the floor')}
+                </dt>
+                <dd>{mm(result.maletero.shelfBottom - lift)}</dd>
               </>
             )}
             {unit.height > 1200 && (
@@ -309,13 +389,15 @@ export function PlanPanel({ unit, result }: Props) {
                 <dd>{shelfDepthLabel}</dd>
               </>
             )}
-            {unit.plinth.enabled && result.bases.length > 0 && (
+            {(unit.plinth.enabled || lift > 0) && result.bases.length > 0 && (
               <>
                 <dt>{tr('Cara de arriba del piso, desde el suelo', 'Top face of the bottom panel, from the floor')}</dt>
                 <dd>{mm(result.interior.baseY)}</dd>
               </>
             )}
           </dl>
+
+          {result.legs && <LegsBlock legs={result.legs} depth={unit.depth} />}
 
           {doors.length > 0 && unit.doors.type === 'batiente' && (
             <div className="space-block">
@@ -344,7 +426,10 @@ export function PlanPanel({ unit, result }: Props) {
                         </td>
                         <td className="n">
                           {d.hinges.map((p) => mm(p)).join(' · ')}
-                          <span className="piece-notes">{tr('desde el suelo:', 'from the floor:')} {d.hinges.map((p) => mm(Math.round(d.y + p))).join(' · ')}</span>
+                          <span className="piece-notes">
+                            {lift ? tr('desde abajo del lateral:', 'from the bottom of the side:') : tr('desde el suelo:', 'from the floor:')}{' '}
+                            {d.hinges.map((p) => mm(Math.round(d.y + p - lift))).join(' · ')}
+                          </span>
                         </td>
                       </tr>
                     ))}
@@ -411,16 +496,21 @@ export function PlanPanel({ unit, result }: Props) {
                   <tbody>
                     {result.drawers.map((d) => {
                       const kind = slideLabel(d.slideType);
-                      const centers = d.slideCenters.map((c) => mm(c)).join(' · ');
+                      const centers = d.slideCenters.map((c) => mm(c - lift)).join(' · ');
                       return (
                         <tr key={`${d.column}-${d.fronts[0]}`}>
                           <td>
                             {d.count} × {result.columns.length > 1 ? `col. ${d.column + 1}` : tr('cajones', 'drawers')}
                             <span className="piece-notes">
-                              {tr(
-                                `${kind.charAt(0).toUpperCase() + kind.slice(1)} de ${d.slide} mm, centro a ${centers} del suelo`,
-                                `${d.slide} mm ${kind}, center at ${centers} from the floor`,
-                              )}
+                              {lift
+                                ? tr(
+                                    `${kind.charAt(0).toUpperCase() + kind.slice(1)} de ${d.slide} mm, centro a ${centers} de abajo del lateral`,
+                                    `${d.slide} mm ${kind}, center at ${centers} from the bottom of the side`,
+                                  )
+                                : tr(
+                                    `${kind.charAt(0).toUpperCase() + kind.slice(1)} de ${d.slide} mm, centro a ${centers} del suelo`,
+                                    `${d.slide} mm ${kind}, center at ${centers} from the floor`,
+                                  )}
                               {d.overlay ? tr(' · frentes superpuestos', ' · overlay fronts') : ''}
                               {unit.drawers.bottom === 'ranura'
                                 ? tr(` · fondo en ranura de ${grooveBottom(unit, d)}`, ` · ${grooveBottom(unit, d)} bottom in a groove`)
@@ -505,7 +595,7 @@ export function PlanPanel({ unit, result }: Props) {
                       <tr key={d.index}>
                         <td>
                           {d.full ? tr('Lateral interior', 'Inner side panel') : tr('Divisor', 'Divider')} {d.index + 1}
-                          {d.full && <span className="piece-notes">{tr('llega al suelo', 'reaches the floor')}</span>}
+                          {d.full && <span className="piece-notes">{lift ? tr('baja hasta las patas', 'goes down to the legs') : tr('llega al suelo', 'reaches the floor')}</span>}
                         </td>
                         <td className="n">{mm(d.left)}</td>
                         <td className="n">{mm(d.leftFromInside)}</td>
@@ -517,10 +607,17 @@ export function PlanPanel({ unit, result }: Props) {
               <p className="field-hint" style={{ margin: '6px 0 0' }}>
                 {tr('Márcalas en el piso y en el techo, por dentro, midiendo desde la izquierda.', 'Mark them on the bottom and top, on the inside, measuring from the left.')}
                 {result.dividers.some((d) => d.full) &&
-                  ` ${tr(
-                    'Los laterales interiores van del suelo a la tapa: marca su lugar debajo de la tapa y en el piso de la cajonera que sostienen.',
-                    'The inner side panels run from the floor to the top: mark their place under the top and on the bottom panel of the pedestal they hold.',
-                  )}`}
+                  ` ${
+                    lift
+                      ? tr(
+                          'Los laterales interiores van de las patas a la tapa: marca su lugar debajo de la tapa y en el piso de la cajonera que sostienen.',
+                          'The inner side panels run from the legs to the top: mark their place under the top and on the bottom panel of the pedestal they hold.',
+                        )
+                      : tr(
+                          'Los laterales interiores van del suelo a la tapa: marca su lugar debajo de la tapa y en el piso de la cajonera que sostienen.',
+                          'The inner side panels run from the floor to the top: mark their place under the top and on the bottom panel of the pedestal they hold.',
+                        )
+                  }`}
               </p>
             </div>
           )}
@@ -532,7 +629,7 @@ export function PlanPanel({ unit, result }: Props) {
                 <span className="num">{tr(`espacio libre ${mm(col.width)} mm`, `clear ${mm(col.width)} mm`)}</span>
               </h4>
               {col.knee ? (
-                <KneeNote knee={result.knees.find((k) => k.column === col.index)} />
+                <KneeNote knee={result.knees.find((k) => k.column === col.index)} lift={lift} />
               ) : col.shelves.length === 0 && !col.compartments[0]?.fill ? (
                 <p className="field-hint" style={{ margin: 0 }}>
                   {tr(`Sin estantes: un hueco de ${mm(col.gaps[0])} mm de alto.`, `No shelves: one compartment ${mm(col.gaps[0])} mm high.`)}
@@ -544,7 +641,7 @@ export function PlanPanel({ unit, result }: Props) {
                       <tr>
                         <th>{tr('De abajo hacia arriba', 'Bottom to top')}</th>
                         <th className="n">{tr('Alto libre', 'Clear height')}</th>
-                        <th className="n">{tr('Desde el suelo', 'From the floor')}</th>
+                        <th className="n">{fromBottom}</th>
                         <th className="n">{tr('Desde el piso', 'From the bottom panel')}</th>
                       </tr>
                     </thead>
@@ -594,7 +691,7 @@ export function PlanPanel({ unit, result }: Props) {
                                   )}
                                 </td>
                                 <td />
-                                <td className="n">{same ? mm(l.front) : `${mm(l.front)} ${z.style === 'barras' ? '/' : '→'} ${mm(l.back)}`}</td>
+                                <td className="n">{same ? mm(l.front - lift) : `${mm(l.front - lift)} ${z.style === 'barras' ? '/' : '→'} ${mm(l.back - lift)}`}</td>
                                 <td className="n">
                                   {same ? mm(l.front - base) : `${mm(l.front - base)} ${z.style === 'barras' ? '/' : '→'} ${mm(l.back - base)}`}
                                 </td>
@@ -615,7 +712,7 @@ export function PlanPanel({ unit, result }: Props) {
                                 </span>
                               </td>
                               <td />
-                              <td className="n">{mm(comp.rod.y)}</td>
+                              <td className="n">{mm(comp.rod.y - lift)}</td>
                               <td className="n">{mm(comp.rod.y - result.interior.baseY)}</td>
                             </tr>,
                           );
@@ -631,7 +728,7 @@ export function PlanPanel({ unit, result }: Props) {
                                 </span>
                               </td>
                               <td />
-                              <td className="n">{mm(s.bottom)}</td>
+                              <td className="n">{mm(s.bottom - lift)}</td>
                               <td className="n">{mm(s.bottomFromBase)}</td>
                             </tr>,
                           );
@@ -646,10 +743,15 @@ export function PlanPanel({ unit, result }: Props) {
           ))}
           {result.bases.length > 0 && (
             <p className="footer-note" style={{ margin: 0 }}>
-              {tr(
-                `Las alturas de los estantes son de su cara inferior. “Desde el suelo” se mide desde el extremo inferior del lateral; “desde el piso”, desde la cara de arriba del piso del mueble (sirve para marcar los divisores). El tornillo de un estante fijo va ${mm(t / 2)} mm más arriba.`,
-                `Shelf heights are to their underside. “From the floor” is measured from the bottom end of the side panel; “from the bottom panel”, from the top face of the unit's bottom panel (useful to mark the dividers). The screw for a fixed shelf goes ${mm(t / 2)} mm higher.`,
-              )}
+              {lift
+                ? tr(
+                    `Las alturas de los estantes son de su cara inferior. “Desde abajo del lateral” se mide desde el extremo inferior del lateral, sin las patas: para la altura desde el suelo, súmale ${mm(lift)} mm. “Desde el piso” se mide desde la cara de arriba del piso del mueble (sirve para marcar los divisores). El tornillo de un estante fijo va ${mm(t / 2)} mm más arriba.`,
+                    `Shelf heights are to their underside. “From the bottom of the side” is measured from the bottom end of the side panel, without the legs: for the height from the floor, add ${mm(lift)} mm. “From the bottom panel” is measured from the top face of the unit's bottom panel (useful to mark the dividers). The screw for a fixed shelf goes ${mm(t / 2)} mm higher.`,
+                  )
+                : tr(
+                    `Las alturas de los estantes son de su cara inferior. “Desde el suelo” se mide desde el extremo inferior del lateral; “desde el piso”, desde la cara de arriba del piso del mueble (sirve para marcar los divisores). El tornillo de un estante fijo va ${mm(t / 2)} mm más arriba.`,
+                    `Shelf heights are to their underside. “From the floor” is measured from the bottom end of the side panel; “from the bottom panel”, from the top face of the unit's bottom panel (useful to mark the dividers). The screw for a fixed shelf goes ${mm(t / 2)} mm higher.`,
+                  )}
               {result.columns.some((c) => c.shelves.some((s) => s.double && s.type === 'fijo')) &&
                 tr(
                   ` En un estante fijo doble va una fila de tornillos por capa: a ${mm(t / 2)} y a ${mm((3 * t) / 2)} mm de su cara inferior.`,

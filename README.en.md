@@ -90,6 +90,32 @@ Enter the size of the unit (or of the alcove, if it is built in) and the app giv
 Your units are saved automatically in the browser. From the **⋯** menu you can duplicate
 or delete them, or download a `.json` backup to move them to another computer.
 
+## Easy to use
+
+- **Furniture gallery**: "+ New" opens a catalog with a drawing of each model, search and
+  categories; pick one, adjust width, height and depth while watching the drawing, done.
+  On your first visit the gallery welcomes you.
+- **My units**: all your units as cards with their drawing, size and date; open, rename,
+  duplicate or delete them from there.
+- **Undo and redo** any change (Ctrl/⌘+Z and Ctrl/⌘+Shift+Z, or the toolbar buttons).
+- **Share by link**: "Share" copies a link (or opens the phone's share sheet); whoever opens
+  it sees the unit, and it is added to their units.
+- **Workshop mode**: a full-screen mode for the phone or tablet in the workshop. *Cut* is the
+  piece list to tick off as you cut; *Assemble* shows one step per screen with its drawing,
+  pieces and hardware, with big buttons, swipe, read-aloud and the screen kept on.
+- **3D view**: exploded view, front, 3/4, side and top views, dimensions, auto-rotate and
+  full screen.
+- **Combined order**: pick several units (e.g. wardrobe, nightstand and chest of drawers) and
+  the app nests them together on the boards, tells you how many boards you save and merges
+  the shopping list.
+- **Costs**: in Shopping, a chart of how much goes to boards, hardware, fasteners, supplies
+  and tools.
+- **Help at hand**: "?" buttons next to the options with a drawing and an explanation, and a
+  help window with the steps, an illustrated glossary, tips and keyboard shortcuts (N new
+  unit, T workshop mode, ? help).
+- **Installable and offline**: install it on your phone or computer ("More" menu); it works
+  without internet in the workshop.
+
 ## How it is calculated
 
 All measurements are in millimeters.

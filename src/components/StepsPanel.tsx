@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
 import type { AssemblyPlan } from '../lib/assembly';
 import { pieceLabel } from '../lib/cutlist';
 import { pieceName, tr } from '../lib/i18n';
 import type { Piece, ShelfUnit } from '../lib/types';
 import { HardwareChip, PieceCard } from './ManualParts';
 import { CopyButton } from './ui';
+import { useAssemblyImages } from './useAssemblyImages';
 
 interface Props {
   unit: ShelfUnit;
@@ -13,6 +13,8 @@ interface Props {
   setDone: (key: string, done: boolean) => void;
   reset: () => void;
   notify: (msg: string) => void;
+  /** Abre el modo taller (pantalla completa, un paso por pantalla). */
+  onWorkshop?: (view: 'cortar' | 'armar') => void;
 }
 
 function manualText(unit: ShelfUnit, plan: AssemblyPlan): string {
@@ -30,46 +32,22 @@ function manualText(unit: ShelfUnit, plan: AssemblyPlan): string {
   return lines.join('\n');
 }
 
-/** Clave de lo que cambia el dibujo: si solo se tilda un paso, no se vuelve a dibujar. */
-function drawingKey(plan: AssemblyPlan, pieces: Piece[]): string {
-  return JSON.stringify([plan.scene, plan.steps.map((s) => [s.add, s.explode, s.view]), pieces.map((p) => [p.code, p.name, p.length, p.width])]);
+/** Llave inglesa: botón del modo taller. */
+export function WorkshopIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.5 2.5-2.2-.6-.6-2.2z" />
+    </svg>
+  );
 }
 
-export function StepsPanel({ unit, plan, pieces, setDone, reset, notify }: Props) {
-  const [images, setImages] = useState<(string | undefined)[]>([]);
-  const [failed, setFailed] = useState(false);
-  const key = useMemo(() => drawingKey(plan, pieces), [plan, pieces]);
+export function StepsPanel({ unit, plan, pieces, setDone, reset, notify, onWorkshop }: Props) {
+  const { images, failed } = useAssemblyImages(plan, pieces);
   // Nombre de cada letra (el escrito a mano en el despiece, si lo hay).
   const nameOf = (code: string, name: string) => {
     const p = pieces.find((x) => x.code === code);
     return p ? pieceLabel(p) : pieceName(name);
   };
-
-  useEffect(() => {
-    let cancelled = false;
-    setImages([]);
-    setFailed(false);
-    // El dibujante usa three.js: se carga aparte, recién cuando se abre esta pestaña.
-    import('./assemblyRender')
-      .then(({ renderAssembly }) =>
-        renderAssembly(
-          plan,
-          pieces,
-          (i, url) => {
-            if (!cancelled) setImages((prev) => Object.assign([...prev], { [i]: url }));
-          },
-          () => cancelled,
-        ),
-      )
-      .then((ok) => {
-        if (!cancelled && ok === false) setFailed(true);
-      })
-      .catch(() => !cancelled && setFailed(true));
-    return () => {
-      cancelled = true;
-    };
-    // Solo se vuelve a dibujar si cambia la geometría (no al tildar un paso).
-  }, [key]);
 
   if (plan.steps.length === 0) return <p className="empty-note">{tr('Corrige los errores de arriba para ver las instrucciones de armado.', 'Fix the errors above to see the assembly instructions.')}</p>;
 
@@ -99,6 +77,12 @@ export function StepsPanel({ unit, plan, pieces, setDone, reset, notify }: Props
           <span style={{ width: `${(done / all.length) * 100}%` }} />
         </div>
         <div className="toolbar no-print">
+          {onWorkshop && (
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => onWorkshop('armar')} title={tr('Pantalla completa, un paso por pantalla y letra grande', 'Full screen, one step per screen, large type')}>
+              <WorkshopIcon />
+              {tr('Modo taller', 'Workshop mode')}
+            </button>
+          )}
           <CopyButton className="btn btn-sm" label={tr('Copiar instrucciones', 'Copy instructions')} text={() => manualText(unit, plan)} onCopied={notify} />
           {done > 0 && (
             <button type="button" className="btn btn-sm" onClick={reset}>

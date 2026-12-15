@@ -5,6 +5,14 @@ import { PlanPanel } from './components/PlanPanel';
 import { ShelfForm, type Updater } from './components/ShelfForm';
 import { ShoppingPanel } from './components/ShoppingPanel';
 import { StepsPanel } from './components/StepsPanel';
+import { WorkshopMode } from './components/WorkshopMode';
+import { NewFurnitureDialog } from './components/NewFurnitureDialog';
+import { ProjectsDialog } from './components/ProjectsDialog';
+import { CombinedDialog } from './components/CombinedDialog';
+import { HelpDialog } from './components/HelpDialog';
+import { HELP_EVENT } from './components/InfoTip';
+import { Thumbnail } from './components/Thumbnail';
+import { applyPresetSize } from './lib/gallery';
 
 // La vista 3D (three.js) se carga recién cuando se abre la pestaña.
 const Furniture3D = lazy(() => import('./components/Furniture3D'));
@@ -14,7 +22,7 @@ import { buildAssembly } from './lib/assembly';
 import { downloadFile } from './components/ui';
 import { applyPieceEdits, summarize } from './lib/cutlist';
 import { buildShoppingList, shoppingTotals } from './lib/shopping';
-import { PRESETS, PRESET_GROUPS, createFromPreset } from './lib/defaults';
+import { PRESETS, createFromPreset } from './lib/defaults';
 import { mm, money, newId, num } from './lib/format';
 import { computeShelfUnit } from './lib/shelf';
 import { loadState, parseState, saveState, type AppState } from './lib/storage';
@@ -22,6 +30,9 @@ import type { Warning } from './lib/types';
 import { LANGS, loadLang, saveLang, setLang, tr, type Lang } from './lib/i18n';
 import { applyTheme, loadTheme, saveTheme, type Theme } from './lib/theme';
 import { registerVisit, visitsEnabled } from './lib/visits';
+import { useUndoableState } from './lib/history';
+import { readSharedHash, shareLink } from './lib/share';
+import { applyUpdate, isStandalone, promptInstall, registerServiceWorker, useInstallAvailable } from './lib/pwa';
 
 type Tab = 'medidas' | 'plano' | '3d' | 'despiece' | 'placas' | 'compras' | 'armado';
 
@@ -76,6 +87,32 @@ function boardStatLabel(sheets: number, finish: 'interior' | 'exterior' | null, 
   return tr(`${one ? 'tablero' : 'tableros'} ${kind[0]}`, `${kind[1]} ${one ? 'board' : 'boards'}`);
 }
 
+/** Íconos de la barra (trazo de 1,8, color del texto). */
+function Icon({ name }: { name: 'undo' | 'redo' | 'share' | 'help' | 'install' | 'combine' | 'workshop' | 'grid' | 'chevron' }) {
+  const paths: Record<typeof name, string> = {
+    undo: 'M8 5 4 9l4 4M4.5 9H12a4.5 4.5 0 0 1 0 9h-2',
+    redo: 'M12 5l4 4-4 4M15.5 9H8a4.5 4.5 0 0 0 0 9h2',
+    share: 'M10 3v10M6.5 6.5 10 3l3.5 3.5M5 11v5.5h10V11',
+    help: 'M7.6 7.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8v.6M10 15.2v.1',
+    install: 'M10 3v9M6.5 8.5 10 12l3.5-3.5M4 15.5h12',
+    combine: 'M3 4h6v6H3zM11 4h6v6h-6zM3 12h14v4H3z',
+    workshop: 'M4 16 12.5 7.5M11 4l5 5-2 2-5-5zM4.2 15.8 3 17',
+    grid: 'M3.5 3.5h5v5h-5zM11.5 3.5h5v5h-5zM3.5 11.5h5v5h-5zM11.5 11.5h5v5h-5z',
+    chevron: 'M6 8l4 4 4-4',
+  };
+  return (
+    <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+      <path d={paths[name]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      {name === 'help' && <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.6" />}
+    </svg>
+  );
+}
+
+interface ToastState {
+  msg: string;
+  action?: { label: string; run: () => void };
+}
+
 function BrandMark() {
   return (
     <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
@@ -89,14 +126,33 @@ export default function App() {
   const [lang, setLangState] = useState<Lang>(loadLang);
   // El idioma se fija antes de calcular y dibujar: todo lo de abajo lo lee.
   setLang(lang);
-  const [state, setState] = useState<AppState>(loadState);
+  // Todo lo que cambia el usuario se puede deshacer (los cambios seguidos de un mismo campo cuentan como uno).
+  const [state, setState, history] = useUndoableState<AppState>(loadState);
   // Modo claro u oscuro: el elegido, o el del sistema si nunca se eligió.
   const [themePref, setThemePref] = useState<Theme | null>(loadTheme);
   const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
   const theme: Theme = themePref ?? (systemDark ? 'dark' : 'light');
   const [tab, setTab] = useState<Tab>('plano');
-  const [toast, setToast] = useState<string | null>(null);
-  const [menu, setMenu] = useState<null | 'nuevo' | 'mas'>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [updateReady, setUpdateReady] = useState(false);
+  // Modo taller (pantalla completa): cortar o armar.
+  const [workshop, setWorkshop] = useState<null | 'cortar' | 'armar'>(null);
+  const canInstall = useInstallAvailable() && !isStandalone();
+  const [menu, setMenu] = useState<null | 'mas'>(null);
+  // Ventanas: galería de muebles nuevos y "Mis muebles".
+  const [dialog, setDialog] = useState<null | 'nuevo' | 'muebles' | 'combinado'>(null);
+  // Primera visita (sin muebles guardados ni bienvenida vista): se abre la galería con una bienvenida.
+  const [firstVisit] = useState(() => {
+    try {
+      return !localStorage.getItem('mueblesjp:v1') && !localStorage.getItem('mueblesjp:bienvenida') && !location.hash.startsWith('#m=');
+    } catch {
+      return false;
+    }
+  });
+  const [welcome, setWelcome] = useState(firstVisit);
+  // Ayuda: se abre con el botón, con «?» o desde un «Ver en el glosario» de las fichas.
+  const [help, setHelp] = useState<{ open: boolean; term?: string }>({ open: false });
+  const openHelpDialog = (term?: string) => setHelp({ open: true, term });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const wide = useIsWide();
   const topbarRef = useRef<HTMLElement>(null);
@@ -132,9 +188,74 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2200);
+    const id = setTimeout(() => setToast(null), toast.action ? 6000 : 2400);
     return () => clearTimeout(id);
   }, [toast]);
+
+  useEffect(() => {
+    if (firstVisit) setDialog('nuevo');
+  }, [firstVisit]);
+
+  useEffect(() => {
+    const onHelp = (e: Event) => setHelp({ open: true, term: (e as CustomEvent<{ term?: string }>).detail?.term });
+    window.addEventListener(HELP_EVENT, onHelp);
+    return () => window.removeEventListener(HELP_EVENT, onHelp);
+  }, []);
+
+  const closeWelcome = () => {
+    setWelcome(false);
+    try {
+      localStorage.setItem('mueblesjp:bienvenida', '1');
+    } catch {
+      // Sin almacenamiento: la bienvenida puede volver a aparecer.
+    }
+  };
+
+  // App instalable y sin conexión: avisa cuando hay una versión nueva.
+  useEffect(() => registerServiceWorker(() => setUpdateReady(true)), []);
+
+  // Mueble compartido por enlace (#m=…): se agrega a tus muebles y se abre.
+  useEffect(() => {
+    const open = () =>
+      void readSharedHash().then((shared) => {
+        if (!shared) return;
+        setState((s) => ({ ...s, projects: [...s.projects, shared], activeId: shared.id }));
+        setToast({ msg: tr(`Abriste “${shared.name}” desde un enlace`, `Opened “${shared.name}” from a link`) });
+      });
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, [setState]);
+
+  // Atajos: deshacer y rehacer (fuera de los campos de texto, que tienen el suyo).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && !typing && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) history.redo();
+        else history.undo();
+      } else if (mod && !typing && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        history.redo();
+      } else if (!mod && !e.altKey && !typing && !document.querySelector('dialog[open]')) {
+        if (e.key === 'n' || e.key === 'N') {
+          e.preventDefault();
+          setDialog('nuevo');
+        } else if (e.key === 't' || e.key === 'T') {
+          e.preventDefault();
+          setWorkshop('armar');
+        } else if (e.key === '?') {
+          e.preventDefault();
+          setHelp({ open: true });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [history]);
 
   const unit = state.projects.find((p) => p.id === state.activeId) ?? state.projects[0];
   // Medidas reales (en empotrados, el hueco menos las holguras) para todo lo que se calcula y dibuja.
@@ -166,15 +287,55 @@ export default function App() {
     [],
   );
 
-  const notify = useCallback((msg: string) => setToast(msg), []);
+  const notify = useCallback((msg: string) => setToast({ msg }), []);
 
-  const addFromPreset = (key: string) => {
+  const shareUnit = async () => {
+    try {
+      const url = await shareLink(unit);
+      const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+      if (nav.share && matchMedia('(pointer: coarse)').matches) {
+        await nav.share({ title: unit.name, text: tr('Mira este mueble en MueblesJP', 'Check out this unit on MueblesJP'), url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      notify(tr('Enlace copiado: quien lo abra ve este mueble', 'Link copied: whoever opens it sees this unit'));
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') notify(tr('No se pudo copiar el enlace', 'Could not copy the link'));
+    }
+  };
+
+  const addFromPreset = (key: string, size: { width: number; height: number; depth: number } | null) => {
     const preset = PRESETS.find((p) => p.key === key)!;
-    const created = createFromPreset(preset, state.defaults.material);
+    let created = createFromPreset(preset, state.defaults.material);
+    if (size) created = applyPresetSize(created, size);
     setState((s) => ({ ...s, projects: [...s.projects, created], activeId: created.id }));
-    setMenu(null);
+    setDialog(null);
+    closeWelcome();
     setTab(wide ? 'plano' : 'medidas');
     notify(tr(`Nuevo mueble: ${preset.label}`, `New unit: ${preset.label}`));
+  };
+
+  const renameProject = (id: string, name: string) =>
+    setState((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? { ...p, name, updatedAt: Date.now() } : p)) }));
+
+  const duplicateProject = (id: string) => {
+    const src = state.projects.find((p) => p.id === id);
+    if (!src) return;
+    const copy = { ...structuredClone(src), id: newId(), name: `${src.name} ${tr('(copia)', '(copy)')}`, updatedAt: Date.now() };
+    setState((s) => ({ ...s, projects: [...s.projects, copy] }));
+    notify(tr('Mueble duplicado', 'Unit duplicated'));
+  };
+
+  const deleteProject = (id: string) => {
+    setState((s) => {
+      const rest = s.projects.filter((p) => p.id !== id);
+      if (rest.length === 0) {
+        const fresh = createFromPreset(PRESETS.find((p) => p.key === 'biblioteca')!, s.defaults.material);
+        return { ...s, projects: [fresh], activeId: fresh.id };
+      }
+      return { ...s, projects: rest, activeId: s.activeId === id ? rest[rest.length - 1].id : s.activeId };
+    });
+    notify(tr('Mueble eliminado. Puedes deshacerlo con Ctrl+Z', 'Unit deleted. You can undo it with Ctrl+Z'));
   };
 
   const duplicate = () => {
@@ -230,55 +391,51 @@ export default function App() {
               <p>{tr('Despiece de melamina', 'Melamine cut list')}</p>
             </div>
           </div>
-          <div className="segmented lang-switch" role="radiogroup" aria-label={tr('Idioma', 'Language')}>
-            {LANGS.map((l) => (
-              <button key={l.key} type="button" role="radio" aria-checked={lang === l.key} lang={l.key} title={l.name} onClick={() => setLangState(l.key)}>
-                {l.label}
+          <div className="topbar-tools">
+            <div className="history-btns">
+              <button type="button" className="btn icon-btn" onClick={history.undo} disabled={!history.canUndo} aria-label={tr('Deshacer', 'Undo')} title={tr('Deshacer (Ctrl+Z)', 'Undo (Ctrl+Z)')}>
+                <Icon name="undo" />
               </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="btn theme-toggle"
-            aria-label={theme === 'light' ? tr('Cambiar a modo oscuro', 'Switch to dark mode') : tr('Cambiar a modo claro', 'Switch to light mode')}
-            title={theme === 'light' ? tr('Modo oscuro', 'Dark mode') : tr('Modo claro', 'Light mode')}
-            onClick={() => setThemePref(theme === 'light' ? 'dark' : 'light')}
-          >
-            <ThemeIcon theme={theme} />
-          </button>
-          <div className="projectbar">
-            <label className="field-label" htmlFor="project-select" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
-              {tr('Mueble', 'Unit')}
-            </label>
-            <select id="project-select" value={unit.id} onChange={(e) => setState((s) => ({ ...s, activeId: e.target.value }))}>
-              {state.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name || tr('Sin nombre', 'Untitled')}
-                </option>
-              ))}
-            </select>
-            <div>
-              <button type="button" className="btn btn-primary" aria-expanded={menu === 'nuevo'} onClick={() => setMenu((m) => (m === 'nuevo' ? null : 'nuevo'))}>
-                {tr('+ Nuevo', '+ New')}
+              <button type="button" className="btn icon-btn" onClick={history.redo} disabled={!history.canRedo} aria-label={tr('Rehacer', 'Redo')} title={tr('Rehacer (Ctrl+Shift+Z)', 'Redo (Ctrl+Shift+Z)')}>
+                <Icon name="redo" />
               </button>
-              {menu === 'nuevo' && (
-                <div className="popover popover-presets" role="menu">
-                  <div className="preset-groups">
-                    {PRESET_GROUPS.map((g) => (
-                      <div key={g.key} role="group" aria-label={g.label} className="preset-group">
-                        <div className="popover-group">{g.label}</div>
-                        {PRESETS.filter((p) => p.group === g.key).map((p) => (
-                          <button key={p.key} type="button" role="menuitem" onClick={() => addFromPreset(p.key)}>
-                            <strong>{p.label}</strong>
-                            <span>{p.description}</span>
-                          </button>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
+            <button type="button" className="btn icon-btn" onClick={() => openHelpDialog()} aria-label={tr('Ayuda y glosario', 'Help and glossary')} title={tr('Ayuda (?)', 'Help (?)')}>
+              <Icon name="help" />
+            </button>
+            <button
+              type="button"
+              className="btn theme-toggle"
+              aria-label={theme === 'light' ? tr('Cambiar a modo oscuro', 'Switch to dark mode') : tr('Cambiar a modo claro', 'Switch to light mode')}
+              title={theme === 'light' ? tr('Modo oscuro', 'Dark mode') : tr('Modo claro', 'Light mode')}
+              onClick={() => setThemePref(theme === 'light' ? 'dark' : 'light')}
+            >
+              <ThemeIcon theme={theme} />
+            </button>
+            <div className="segmented lang-switch" role="radiogroup" aria-label={tr('Idioma', 'Language')}>
+              {LANGS.map((l) => (
+                <button key={l.key} type="button" role="radio" aria-checked={lang === l.key} lang={l.key} title={l.name} onClick={() => setLangState(l.key)}>
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="projectbar">
+            <button type="button" className="project-switch" onClick={() => setDialog('muebles')} aria-haspopup="dialog" title={tr('Mis muebles', 'My units')}>
+              <span className="project-thumb">
+                <Thumbnail unit={unit} />
+              </span>
+              <span className="project-text">
+                <small>
+                  {tr('Mis muebles', 'My units')} · {state.projects.length}
+                </small>
+                <strong>{unit.name || tr('Sin nombre', 'Untitled')}</strong>
+              </span>
+              <Icon name="chevron" />
+            </button>
+            <button type="button" className="btn btn-primary new-btn" onClick={() => setDialog('nuevo')} title={tr('Nuevo mueble (N)', 'New unit (N)')}>
+              {tr('+ Nuevo', '+ New')}
+            </button>
             <div>
               <button
                 type="button"
@@ -299,6 +456,17 @@ export default function App() {
               </button>
               {menu === 'mas' && (
                 <div className="popover" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(null);
+                      setDialog('combinado');
+                    }}
+                  >
+                    <strong>{tr('Pedido combinado', 'Combined order')}</strong>
+                    <span>{tr('Corta y compra varios muebles juntos: menos tableros', 'Cut and buy several units together: fewer boards')}</span>
+                  </button>
                   <button type="button" role="menuitem" onClick={duplicate}>
                     <strong>{tr('Duplicar', 'Duplicate')}</strong>
                     <span>{tr(`Copia de “${unit.name}” para hacer una variante`, `Copy of “${unit.name}” to make a variant`)}</span>
@@ -328,6 +496,19 @@ export default function App() {
                         <span>{tr('Agrega los muebles de un archivo .json', 'Adds the units from a .json file')}</span>
                       </button>
                     </>
+                  )}
+                  {canInstall && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(null);
+                        void promptInstall();
+                      }}
+                    >
+                      <strong>{tr('Instalar la app', 'Install the app')}</strong>
+                      <span>{tr('Como una app en tu celular o computadora; funciona sin internet', 'Like an app on your phone or computer; works offline')}</span>
+                    </button>
                   )}
                   <hr />
                   {confirmDelete ? (
@@ -411,10 +592,26 @@ export default function App() {
 
         <section className={`results ${!wide && tab === 'medidas' ? 'is-inactive' : ''}`} aria-label={tr('Resultados', 'Results')}>
           <div className="results-head">
-            <h2>{unit.name || tr('Sin nombre', 'Untitled')}</h2>
-            <span className="dims">
-              {mm(result.size.width)} × {mm(result.size.height)} × {mm(result.size.depth + result.doors.extraDepth)} mm
-            </span>
+            <div className="results-title">
+              <h2>{unit.name || tr('Sin nombre', 'Untitled')}</h2>
+              <span className="dims">
+                {mm(result.size.width)} × {mm(result.size.height)} × {mm(result.size.depth + result.doors.extraDepth)} mm
+              </span>
+            </div>
+            <div className="results-actions no-print">
+              {hasPieces && (
+                <button type="button" className="btn btn-sm" onClick={() => setWorkshop('armar')}>
+                  <Icon name="workshop" />
+                  {tr('Modo taller', 'Workshop mode')}
+                </button>
+              )}
+              {!__SINGLE_FILE__ && (
+                <button type="button" className="btn btn-sm" onClick={() => void shareUnit()}>
+                  <Icon name="share" />
+                  {tr('Compartir', 'Share')}
+                </button>
+              )}
+            </div>
           </div>
 
           {hasPieces && (
@@ -498,7 +695,7 @@ export default function App() {
               ))}
           </div>
           <div className={`tab-panel ${activeResultTab === 'despiece' ? '' : 'is-inactive'}`} role="tabpanel">
-            <CutList unit={built} summary={summary} edits={edits} update={update} notify={notify} />
+            <CutList unit={built} summary={summary} edits={edits} update={update} notify={notify} onWorkshop={setWorkshop} />
           </div>
           <div className={`tab-panel ${activeResultTab === 'placas' ? '' : 'is-inactive'}`} role="tabpanel">
             <BoardsView unit={built} summary={summary} />
@@ -518,6 +715,7 @@ export default function App() {
                 })
               }
               setChecked={(key, value) => update((d) => void (d.shopping[key] = value))}
+              onCombine={state.projects.length > 1 ? () => setDialog('combinado') : undefined}
               resetChecks={() => update((d) => void (d.shopping = {}))}
             />
           </div>
@@ -529,15 +727,75 @@ export default function App() {
               notify={notify}
               setDone={(key, value) => update((d) => void (d.progress[key] = value))}
               reset={() => update((d) => void (d.progress = {}))}
+              onWorkshop={setWorkshop}
             />
           </div>
         </section>
       </main>
 
+      <NewFurnitureDialog
+        open={dialog === 'nuevo'}
+        welcome={welcome}
+        material={state.defaults.material}
+        onClose={() => {
+          setDialog(null);
+          closeWelcome();
+        }}
+        onCreate={addFromPreset}
+      />
+      <ProjectsDialog
+        open={dialog === 'muebles'}
+        onClose={() => setDialog(null)}
+        projects={state.projects}
+        activeId={state.activeId}
+        onOpen={(id) => {
+          setState((s) => ({ ...s, activeId: id }));
+          setDialog(null);
+        }}
+        onRename={renameProject}
+        onDuplicate={duplicateProject}
+        onDelete={deleteProject}
+        onNew={() => setDialog('nuevo')}
+      />
+      <HelpDialog open={help.open} initialTerm={help.term} onClose={() => setHelp({ open: false })} />
+      <CombinedDialog
+        open={dialog === 'combinado'}
+        onClose={() => setDialog(null)}
+        projects={state.projects}
+        activeId={unit.id}
+        priceList={state.priceList}
+        notify={notify}
+      />
+      {hasPieces && (
+        <WorkshopMode
+          open={workshop !== null}
+          initialView={workshop ?? 'armar'}
+          onClose={() => setWorkshop(null)}
+          unit={built}
+          plan={assembly}
+          pieces={assemblyPieces}
+          cutPieces={edits.pieces}
+          setDone={(key, value) => update((d) => void (d.progress[key] = value))}
+        />
+      )}
+
       {menu && <div style={{ position: 'fixed', inset: 0, zIndex: 19 }} onClick={() => setMenu(null)} aria-hidden="true" />}
-      {toast && (
+      {(toast || updateReady) && (
         <div className="toast" role="status">
-          {toast}
+          {toast ? toast.msg : tr('Hay una versión nueva de la app', 'A new version of the app is available')}
+          {(toast?.action || (!toast && updateReady)) && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => {
+                if (toast?.action) toast.action.run();
+                else applyUpdate();
+                setToast(null);
+              }}
+            >
+              {toast?.action ? toast.action.label : tr('Actualizar', 'Update')}
+            </button>
+          )}
         </div>
       )}
     </>

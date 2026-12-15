@@ -1,0 +1,473 @@
+/* Pedido combinado (CombinedDialog.tsx). */
+
+.cmb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cmb-section:last-child {
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.cmb-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.cmb-step-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  letter-spacing: 0.02em;
+}
+
+.cmb-step {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.cmb-step-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cmb-count {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cmb-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+/* --- Muebles para elegir --- */
+.cmb-units {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.cmb-unit {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  height: 100%;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.cmb-unit:hover {
+  border-color: var(--muted);
+}
+
+.cmb-unit.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cmb-unit.is-bad {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* El checkbox real queda accesible pero invisible: lo muestra el círculo con el número. */
+.cmb-unit input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.cmb-unit:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cmb-badge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.cmb-unit.is-on .cmb-badge,
+.cmb-badge.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cmb-unit-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cmb-unit-text strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cmb-dims {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.cmb-alone {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.cmb-unit.is-bad .cmb-alone {
+  color: var(--danger);
+}
+
+/* --- Resumen --- */
+.cmb-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 20px;
+  align-items: center;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.cmb-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.cmb-hero-value {
+  font-size: 3.2rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.cmb-hero-label {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.cmb-saving {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.cmb-saving.is-good {
+  color: var(--ink);
+}
+
+.cmb-saving.is-good .cmb-icon {
+  color: var(--accent);
+  margin-top: 1px;
+}
+
+.cmb-key {
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 0.88rem;
+}
+
+.cmb-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cmb-key .cmb-badge {
+  width: 22px;
+  height: 22px;
+  font-size: 0.85rem;
+}
+
+.cmb-pill {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.cmb-pill-good {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.cmb-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.cmb-warn {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.88rem;
+}
+
+.cmb-empty {
+  margin: 8px 0 0;
+  padding: 28px 16px;
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* --- Tableros --- */
+.cmb-materials {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cmb-material {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px 16px;
+  background: var(--surface);
+}
+
+.cmb-material-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+
+.cmb-material-head h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: 0.02em;
+}
+
+.cmb-material-head p {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.cmb-sheets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 18px;
+}
+
+.cmb-sheet {
+  margin: 0;
+  min-width: 0;
+}
+
+.cmb-sheet figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.cmb-sheet figcaption strong {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.cmb-legend {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.8rem;
+}
+
+.cmb-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cmb-legend .code {
+  min-width: 24px;
+  height: 20px;
+  font-size: 0.8rem;
+}
+
+/* --- Lista de compras --- */
+.cmb-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.cmb-total strong {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  color: var(--ink);
+}
+
+.cmb-shop {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 14px 24px;
+}
+
+.cmb-shop-group h4 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cmb-shop-group h4 span {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.cmb-shop-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cmb-shop-group li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.cmb-shop-group li:last-child {
+  border-bottom: 0;
+}
+
+.cmb-qty {
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.cmb-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cmb-item small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.cmb-sub {
+  white-space: nowrap;
+  text-align: right;
+}
+
+@media (max-width: 700px) {
+  .cmb-summary {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+  .cmb-hero {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .cmb-hero-value {
+    font-size: 2.6rem;
+  }
+  .cmb-shop-group li {
+    grid-template-columns: 78px minmax(0, 1fr) auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmb-unit,
+  .cmb-badge {
+    transition: none;
+  }
+}

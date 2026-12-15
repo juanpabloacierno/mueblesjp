@@ -209,9 +209,11 @@ interface Props {
   edits: EditedPieces;
   update: Updater;
   notify: (msg: string) => void;
+  /** Abre el modo taller en la lista de cortes (para ir marcando lo cortado). */
+  onWorkshop?: (view: 'cortar' | 'armar') => void;
 }
 
-export function CutList({ unit, summary, edits, update, notify }: Props) {
+export function CutList({ unit, summary, edits, update, notify, onWorkshop }: Props) {
   const m = unit.material;
   const [editing, setEditing] = useState(false);
   const pieces = edits.pieces;
@@ -263,6 +265,15 @@ export function CutList({ unit, summary, edits, update, notify }: Props) {
       </div>
       <div className="toolbar no-print" style={{ marginBottom: 14 }}>
         <CopyButton className="btn btn-primary" label={tr('Copiar para WhatsApp', 'Copy for WhatsApp')} text={() => cutListText(unit, summary)} onCopied={notify} />
+        {onWorkshop && (
+          <button type="button" className="btn" onClick={() => onWorkshop('cortar')} title={tr('Lista para ir marcando lo cortado, con letra grande', 'Checklist to tick off what is cut, in large type')}>
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 7h16M4 12h10M4 17h7" />
+              <path d="M15 16.5l2.2 2.2L21 14.5" />
+            </svg>
+            {tr('Modo corte', 'Cutting mode')}
+          </button>
+        )}
         {!__SINGLE_FILE__ && (
           <>
             <button type="button" className="btn" onClick={() => downloadFile(`${tr('despiece', 'cut-list')}-${slug(unit.name)}.csv`, '﻿' + cutListCsv(unit, pieces), 'text/csv;charset=utf-8')}>

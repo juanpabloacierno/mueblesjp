@@ -87,6 +87,33 @@ Cargas las medidas del mueble (o del hueco, si va empotrado) y la app te da:
 Los muebles se guardan solos en el navegador. Desde el menú **⋯** puedes duplicarlos,
 borrarlos o descargar un respaldo `.json` para pasarlos a otra computadora.
 
+## Fácil de usar
+
+- **Galería de muebles**: "+ Nuevo" abre un catálogo con dibujos de cada modelo, búsqueda
+  y categorías; eliges uno, ajustas ancho, alto y profundidad viendo el dibujo, y listo.
+  La primera vez que entras, la galería te da la bienvenida.
+- **Mis muebles**: todos tus muebles en tarjetas con su dibujo, medidas y fecha; se abren,
+  renombran, duplican o eliminan desde ahí.
+- **Deshacer y rehacer** cualquier cambio (Ctrl/⌘+Z y Ctrl/⌘+Shift+Z, o los botones de la barra).
+- **Compartir por enlace**: "Compartir" copia un enlace (o abre el menú de compartir del
+  celular); quien lo abre ve el mueble y se le agrega a sus muebles.
+- **Modo taller**: pantalla completa pensada para el celular o la tableta en el taller.
+  *Cortar* es la lista de piezas para tachar a medida que se cortan; *Armar* muestra un paso
+  por pantalla con su dibujo, las piezas y los herrajes, con botones grandes, deslizar con el
+  dedo, lectura en voz alta y la pantalla siempre encendida.
+- **Vista 3D**: vista explotada, vistas de frente, 3/4, lateral y desde arriba, cotas,
+  giro automático y pantalla completa.
+- **Pedido combinado**: elige varios muebles (por ejemplo clóset, mesa de noche y cómoda) y
+  la app los acomoda juntos en los tableros, te dice cuántos tableros ahorras y suma la
+  lista de compras.
+- **Costos**: en Compras, un gráfico con cuánto se va en tableros, herrajes, fijaciones,
+  insumos y herramientas.
+- **Ayuda a mano**: botones "?" junto a las opciones con un dibujo y la explicación
+  (zócalo, tapacanto, faldón, ranura…), y una ayuda con los pasos, un glosario ilustrado,
+  consejos y atajos de teclado (N nuevo mueble, T modo taller, ? ayuda).
+- **App instalable y sin conexión**: se puede instalar en el celular o la computadora
+  (menú "Más") y funciona sin internet en el taller.
+
 ## Cómo se calcula
 
 Todas las medidas son en milímetros.

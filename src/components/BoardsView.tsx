@@ -4,7 +4,7 @@ import { tr } from '../lib/i18n';
 import type { Sheet } from '../lib/packing';
 import type { Piece, ShelfUnit } from '../lib/types';
 
-function SheetDrawing({ sheet, plan, boardL, boardW, trim, grain, id }: { sheet: Sheet; plan: MaterialPlan; boardL: number; boardW: number; trim: number; grain: boolean; id: string }) {
+export function SheetDrawing({ sheet, plan, boardL, boardW, trim, grain, id }: { sheet: Sheet; plan: MaterialPlan; boardL: number; boardW: number; trim: number; grain: boolean; id: string }) {
   const fs = boardL * 0.022;
   const byCode = new Map<string, Piece>(plan.pieces.map((p) => [p.code, p]));
   const edgeW = Math.max(boardL * 0.004, 6);

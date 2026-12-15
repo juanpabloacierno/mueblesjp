@@ -13,8 +13,21 @@ function parse(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Etiqueta con algo al lado (por ejemplo el "?" de la ayuda). Sin `info`, la etiqueta sola. */
+function withInfo(labelEl: ReactNode, info?: ReactNode) {
+  if (!info) return labelEl;
+  return (
+    <div className="field-label-row">
+      {labelEl}
+      {info}
+    </div>
+  );
+}
+
 interface NumberFieldProps {
-  label: string;
+  label: ReactNode;
+  /** Algo al lado de la etiqueta, por ejemplo <InfoTip term="zocalo" />. */
+  info?: ReactNode;
   value: number | null;
   onChange: (value: number | null) => void;
   suffix?: string;
@@ -26,7 +39,7 @@ interface NumberFieldProps {
   id?: string;
 }
 
-export function NumberField({ label, value, onChange, suffix = 'mm', hint, placeholder, allowEmpty, min = 0, id }: NumberFieldProps) {
+export function NumberField({ label, info, value, onChange, suffix = 'mm', hint, placeholder, allowEmpty, min = 0, id }: NumberFieldProps) {
   const autoId = useId();
   const inputId = id ?? autoId;
   const [text, setText] = useState(toText(value));
@@ -39,9 +52,12 @@ export function NumberField({ label, value, onChange, suffix = 'mm', hint, place
 
   return (
     <div className="field">
-      <label className="field-label" htmlFor={inputId}>
-        {label}
-      </label>
+      {withInfo(
+        <label className="field-label" htmlFor={inputId}>
+          {label}
+        </label>,
+        info,
+      )}
       <div className="input-wrap">
         <input
           id={inputId}
@@ -78,43 +94,50 @@ export function NumberField({ label, value, onChange, suffix = 'mm', hint, place
 }
 
 interface TextFieldProps {
-  label: string;
+  label: ReactNode;
+  info?: ReactNode;
   value: string;
   onChange: (value: string) => void;
   id?: string;
   placeholder?: string;
 }
 
-export function TextField({ label, value, onChange, id, placeholder }: TextFieldProps) {
+export function TextField({ label, info, value, onChange, id, placeholder }: TextFieldProps) {
   const autoId = useId();
   const inputId = id ?? autoId;
   return (
     <div className="field">
-      <label className="field-label" htmlFor={inputId}>
-        {label}
-      </label>
+      {withInfo(
+        <label className="field-label" htmlFor={inputId}>
+          {label}
+        </label>,
+        info,
+      )}
       <input id={inputId} className="input" type="text" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }
 
 interface SegmentedProps<T extends string> {
-  label?: string;
+  label?: ReactNode;
+  info?: ReactNode;
   value: T;
   options: { value: T; label: string; icon?: ReactNode }[];
   onChange: (value: T) => void;
   hint?: ReactNode;
 }
 
-export function Segmented<T extends string>({ label, value, options, onChange, hint }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, info, value, options, onChange, hint }: SegmentedProps<T>) {
   const labelId = useId();
   return (
     <div className="field">
-      {label && (
-        <span className="field-label" id={labelId}>
-          {label}
-        </span>
-      )}
+      {label &&
+        withInfo(
+          <span className="field-label" id={labelId}>
+            {label}
+          </span>,
+          info,
+        )}
       <div className="segmented" role="radiogroup" aria-labelledby={label ? labelId : undefined}>
         {options.map((o) => (
           <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}>
@@ -130,36 +153,50 @@ export function Segmented<T extends string>({ label, value, options, onChange, h
 
 interface SwitchProps {
   label: ReactNode;
+  info?: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
   id?: string;
 }
 
-export function Switch({ label, checked, onChange, id }: SwitchProps) {
+export function Switch({ label, info, checked, onChange, id }: SwitchProps) {
   const autoId = useId();
-  return (
+  const sw = (
     <label className="switch" htmlFor={id ?? autoId}>
       <input id={id ?? autoId} type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
   );
+  // El "?" va afuera del <label> para que tocarlo no cambie el interruptor.
+  return info ? (
+    <div className="switch-row">
+      {sw}
+      {info}
+    </div>
+  ) : (
+    sw
+  );
 }
 
 interface StepperProps {
   label: string;
+  info?: ReactNode;
   value: number;
   min: number;
   max: number;
   onChange: (value: number) => void;
 }
 
-export function Stepper({ label, value, min, max, onChange }: StepperProps) {
+export function Stepper({ label, info, value, min, max, onChange }: StepperProps) {
   const labelId = useId();
   return (
     <div className="field">
-      <span className="field-label" id={labelId}>
-        {label}
-      </span>
+      {withInfo(
+        <span className="field-label" id={labelId}>
+          {label}
+        </span>,
+        info,
+      )}
       <div className="stepper" role="group" aria-labelledby={labelId}>
         <button type="button" aria-label={tr(`Menos ${label.toLowerCase()}`, `Fewer ${label.toLowerCase()}`)} disabled={value <= min} onClick={() => onChange(value - 1)}>
           −

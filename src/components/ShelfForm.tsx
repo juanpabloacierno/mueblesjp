@@ -11,6 +11,7 @@ import { autoShoeLevels } from '../lib/shoes';
 import { maxShelfSpan } from '../lib/shelf';
 import { LEG_TYPES, legLabel, legRange, legType } from '../lib/legs';
 import type { ColumnSpec, CompartmentFill, DoorSpec, DrawerSizing, DrawerSpec, LegModel, ShelfUnit, ShelfUnitResult, ShoeRackStyle } from '../lib/types';
+import { InfoTip } from './InfoTip';
 import { NumberField, Segmented, Stepper, Switch, TextField } from './ui';
 
 export type Updater = (fn: (draft: ShelfUnit) => void) => void;
@@ -48,6 +49,7 @@ function BaseField({ unit, result, update, allKnee }: { unit: ShelfUnit; result:
     <>
       <Segmented
         label={tr('Base', 'Base')}
+        info={<InfoTip term={value === 'patas' ? 'patas' : 'zocalo'} />}
         value={value}
         onChange={set}
         options={options}
@@ -201,6 +203,7 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
         <Switch
           id="f-niche"
           label={tr('Va empotrado en un hueco de pared', 'Built into a wall alcove')}
+          info={<InfoTip term="nicho" />}
           checked={unit.niche.enabled}
           onChange={(v) =>
             update((d) => {
@@ -259,6 +262,7 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
       <Section title={tr('Estructura', 'Structure')}>
         <Segmented
           label={tr('Techo', 'Top')}
+          info={<InfoTip term="techo" />}
           value={unit.top}
           onChange={(v) => update((d) => void (d.top = v))}
           options={[
@@ -291,6 +295,7 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
         {!allKnee && (
           <Segmented
             label={tr('Fondo', 'Back panel')}
+            info={<InfoTip term="fondo" />}
             value={unit.back.mode}
             onChange={(v) => update((d) => void (d.back.mode = v))}
             options={[
@@ -325,7 +330,7 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
             {tr('Con un hueco para las piernas no hay maletero.', 'There is no top storage with a knee space.')}
           </span>
         ) : (
-          <Switch id="f-maletero" label={tr('Maletero arriba (estante de lado a lado)', 'Top storage (full-width shelf)')} checked={unit.maletero.enabled} onChange={(v) => update((d) => void (d.maletero.enabled = v))} />
+          <Switch id="f-maletero" label={tr('Maletero arriba (estante de lado a lado)', 'Top storage (full-width shelf)')} info={<InfoTip term="maletero" />} checked={unit.maletero.enabled} onChange={(v) => update((d) => void (d.maletero.enabled = v))} />
         )}
         {!hasKnee && unit.maletero.enabled && (
           <>
@@ -353,7 +358,7 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
 
       <Section title={tr('Columnas y estantes', 'Columns and shelves')}>
         <div className="row-between">
-          <Stepper label={tr('Columnas', 'Columns')} value={n} min={1} max={8} onChange={setColumns} />
+          <Stepper label={tr('Columnas', 'Columns')} info={<InfoTip term="divisor" />} value={n} min={1} max={8} onChange={setColumns} />
           {n > 1 && (
             <span className="field-hint" style={{ textAlign: 'right' }}>
               {fullDividers === 0
@@ -367,7 +372,10 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
         </div>
 
         <div className="field">
-          <span className="field-label">{tr('Hueco para las piernas (escritorio)', 'Knee space (desk)')}</span>
+          <div className="field-label-row">
+            <span className="field-label">{tr('Hueco para las piernas (escritorio)', 'Knee space (desk)')}</span>
+            <InfoTip term="hueco-piernas" />
+          </div>
           {n === 1 ? (
             <Switch
               id="f-knee-0"
@@ -401,6 +409,7 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
             <Switch
               id="f-modesty"
               label={tr('Faldón atrás, debajo de la tapa', 'Modesty panel at the back, under the top')}
+              info={<InfoTip term="faldon" />}
               checked={unit.modesty.enabled}
               onChange={(v) => update((d) => void (d.modesty.enabled = v))}
             />
@@ -565,11 +574,11 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
 
       <Section title={tr('Corte y tapacanto', 'Cutting and edge banding')} collapsible defaultOpen={false}>
         <div className="grid-2">
-          <NumberField id="f-kerf" label={tr('Espesor de sierra', 'Saw kerf')} value={m.kerf} onChange={(v) => v !== null && update((d) => void (d.material.kerf = v))} />
-          <NumberField id="f-trim" label={tr('Refilado por borde', 'Edge trim per side')} value={m.trim} onChange={(v) => v !== null && update((d) => void (d.material.trim = v))} />
+          <NumberField id="f-kerf" label={tr('Espesor de sierra', 'Saw kerf')} info={<InfoTip term="kerf" />} value={m.kerf} onChange={(v) => v !== null && update((d) => void (d.material.kerf = v))} />
+          <NumberField id="f-trim" label={tr('Refilado por borde', 'Edge trim per side')} info={<InfoTip term="refilado" />} value={m.trim} onChange={(v) => v !== null && update((d) => void (d.material.trim = v))} />
         </div>
         <div className="grid-2">
-          <NumberField id="f-edge-t" label={tr('Espesor del tapacanto', 'Edge banding thickness')} value={m.edgeThickness} onChange={(v) => v !== null && update((d) => void (d.material.edgeThickness = v))} />
+          <NumberField id="f-edge-t" label={tr('Espesor del tapacanto', 'Edge banding thickness')} info={<InfoTip term="tapacanto" />} value={m.edgeThickness} onChange={(v) => v !== null && update((d) => void (d.material.edgeThickness = v))} />
           <NumberField id="f-edge-w" label={tr('Ancho del tapacanto', 'Edge banding width')} value={m.edgeWidth} min={1} onChange={(v) => v !== null && update((d) => void (d.material.edgeWidth = v))} />
         </div>
         <Switch
@@ -585,7 +594,7 @@ export function ShelfForm({ unit, result, update, onSaveDefaults, customBoards, 
           )}
         </span>
         <div className="grid-2">
-          <NumberField id="f-clear" label={tr('Holgura de estantes móviles', 'Adjustable shelf clearance')}
+          <NumberField id="f-clear" label={tr('Holgura de estantes móviles', 'Adjustable shelf clearance')} info={<InfoTip term="holgura" />}
             value={unit.movableClearance}
             onChange={(v) => v !== null && update((d) => void (d.movableClearance = v))}
             hint={tr('Total, se resta al ancho', 'Total, subtracted from the width')} />
@@ -719,6 +728,7 @@ function ShelfEditor({
           <div style={{ flex: '1 1 180px' }}>
             <Segmented
               label={tr('Tipo', 'Type')}
+              info={<InfoTip term="estante-fijo-movil" />}
               value={spec.shelfType}
               onChange={(v) => update((d) => void (d.columns[index].shelfType = v))}
               options={[
@@ -857,6 +867,7 @@ function DoubleShelvesField({ index, double, widths, thickness, update }: { inde
       <Switch
         id={`f-double-${index}`}
         label={tr(`Estantes dobles (2 × ${mm(thickness)} = ${mm(2 * thickness)} mm)`, `Double shelves (2 × ${mm(thickness)} = ${mm(2 * thickness)} mm)`)}
+        info={<InfoTip term="estante-doble" />}
         checked={double}
         onChange={(v) => update((d) => void (d.columns[index].doubleShelves = v))}
       />
@@ -984,6 +995,7 @@ function DrawersForm({ unit, result, update }: { unit: ShelfUnit; result: ShelfU
       </div>
       <Segmented
         label={tr('Fondo del cajón', 'Drawer bottom')}
+        info={<InfoTip term="ranura-cajon" />}
         value={d.bottom}
         onChange={(v) => set('bottom', v)}
         options={[
@@ -1020,6 +1032,7 @@ function DrawersForm({ unit, result, update }: { unit: ShelfUnit; result: ShelfU
       )}
       <Segmented
         label={tr('Frentes', 'Fronts')}
+        info={<InfoTip term="frente-cajon" />}
         value={d.front}
         onChange={(v) => set('front', v)}
         options={[
@@ -1037,6 +1050,7 @@ function DrawersForm({ unit, result, update }: { unit: ShelfUnit; result: ShelfU
       />
       <Segmented
         label={tr('Correderas', 'Slides')}
+        info={<InfoTip term="corredera" />}
         value={d.slide}
         onChange={(v) => set('slide', v)}
         options={[
@@ -1063,6 +1077,7 @@ function DoorsForm({ unit, result, update }: { unit: ShelfUnit; result: ShelfUni
     <Section title={tr('Puertas', 'Doors')}>
       <Segmented
         label={tr('Tipo de puertas', 'Door type')}
+        info={<InfoTip term={d.type === 'corrediza' ? 'puerta-corrediza' : 'bisagra'} />}
         value={hasKnee && d.type === 'corrediza' ? 'ninguna' : d.type}
         onChange={(v) => set('type', v)}
         options={[
@@ -1085,6 +1100,7 @@ function DoorsForm({ unit, result, update }: { unit: ShelfUnit; result: ShelfUni
         <>
           <Segmented
             label={tr('Montaje', 'Mounting')}
+            info={<InfoTip term="montaje-puerta" />}
             value={d.mount}
             onChange={(v) => set('mount', v)}
             options={[

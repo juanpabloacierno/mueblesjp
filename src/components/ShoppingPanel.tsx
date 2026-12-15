@@ -3,6 +3,7 @@ import { money } from '../lib/format';
 import { getLang, tr } from '../lib/i18n';
 import { CATEGORIES, formatQty, isChecked, shoppingText, shoppingTotals, unitLabel, type PriceList, type ShoppingItem } from '../lib/shopping';
 import type { ShelfUnit } from '../lib/types';
+import { CostBreakdown } from './CostBreakdown';
 import { CopyButton } from './ui';
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
   setChecked: (key: string, value: boolean) => void;
   resetChecks: () => void;
   notify: (msg: string) => void;
+  /** Abre el pedido combinado (varios muebles juntos). Sin esta función el botón no aparece. */
+  onCombine?: () => void;
 }
 
 const domId = (key: string) => key.replace(/[^a-z0-9-]/gi, '_');
@@ -55,10 +58,30 @@ function PriceInput({ id, value, unitName, onChange }: { id: string; value: numb
   );
 }
 
-export function ShoppingPanel({ unit, items, prices, setPrice, setChecked, resetChecks, notify }: Props) {
+export function ShoppingPanel({ unit, items, prices, setPrice, setChecked, resetChecks, notify, onCombine }: Props) {
+  const jumpIndex = useRef(0);
   if (items.length === 0) return <p className="empty-note">{tr('Corrige los errores de arriba para ver la lista de compras.', 'Fix the errors above to see the shopping list.')}</p>;
   const totals = shoppingTotals(unit, items, prices);
   const customized = Object.keys(unit.shopping).length > 0;
+  // Ítems marcados sin precio: el botón del gráfico lleva al siguiente.
+  const missing = items.filter((it) => isChecked(unit, it) && !(prices[it.key] > 0));
+  const jumpToMissing = () => {
+    if (!missing.length) return;
+    const it = missing[jumpIndex.current % missing.length];
+    jumpIndex.current += 1;
+    const id = domId(it.key);
+    const input = document.getElementById(`price-${id}`) as HTMLInputElement | null;
+    const row = document.getElementById(`row-${id}`);
+    if (!input) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    input.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    input.focus({ preventScroll: true });
+    if (row) {
+      row.classList.remove('is-flash');
+      void row.offsetWidth;
+      row.classList.add('is-flash');
+    }
+  };
 
   return (
     <div className="panel-body">
@@ -96,8 +119,19 @@ export function ShoppingPanel({ unit, items, prices, setPrice, setChecked, reset
               {tr('Volver a lo recomendado', 'Back to the recommended items')}
             </button>
           )}
+          {onCombine && (
+            <button type="button" className="btn" onClick={onCombine}>
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                <rect x="2.5" y="4" width="8" height="12" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="9.5" y="7" width="8" height="9" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              </svg>
+              {tr('Pedido combinado', 'Combined order')}
+            </button>
+          )}
         </div>
       </div>
+
+      <CostBreakdown totals={totals} missing={missing.length} onJump={jumpToMissing} />
 
       {CATEGORIES.map((cat) => {
         const list = items.filter((i) => i.category === cat.key);
@@ -120,7 +154,7 @@ export function ShoppingPanel({ unit, items, prices, setPrice, setChecked, reset
                 const price = prices[it.key];
                 const id = domId(it.key);
                 return (
-                  <li key={it.key} className={`shop-row ${on ? '' : 'off'}`}>
+                  <li key={it.key} id={`row-${id}`} className={`shop-row ${on ? '' : 'off'}`}>
                     <input id={`buy-${id}`} type="checkbox" checked={on} onChange={(e) => setChecked(it.key, e.target.checked)} />
                     <label htmlFor={`buy-${id}`} className="shop-name">
                       <span>

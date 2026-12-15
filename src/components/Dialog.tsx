@@ -19,6 +19,16 @@ export interface DialogProps {
   children: ReactNode;
 }
 
+/** El scroll de la página queda bloqueado solo mientras haya alguna ventana abierta. */
+function syncScrollLock() {
+  document.documentElement.classList.toggle('has-dialog', !!document.querySelector('dialog.dlg[open]'));
+}
+
+function closeDialog(el: HTMLDialogElement) {
+  if (typeof el.close === 'function') el.close();
+  else el.removeAttribute('open');
+}
+
 /**
  * Ventana modal accesible sobre <dialog>: atrapa el foco, cierra con Esc o tocando afuera,
  * bloquea el scroll de atrás y en el celular se abre como hoja de pantalla completa.
@@ -36,13 +46,11 @@ export function Dialog({ open, onClose, title, subtitle, actions, footer, size =
       // showModal no existe en algunos entornos de prueba: se abre igual sin modal.
       if (typeof el.showModal === 'function') el.showModal();
       else el.setAttribute('open', '');
-      document.documentElement.classList.add('has-dialog');
     } else if (!open && el.open) {
-      el.close();
+      closeDialog(el);
     }
-    return () => {
-      if (!document.querySelector('dialog.dlg[open]')) document.documentElement.classList.remove('has-dialog');
-    };
+    // Recién ahora el estado de esta ventana es el final: se recalcula el bloqueo del scroll.
+    syncScrollLock();
   }, [open]);
 
   useEffect(() => {
@@ -56,11 +64,17 @@ export function Dialog({ open, onClose, title, subtitle, actions, footer, size =
       // Clic en el fondo (fuera de la caja): cierra.
       if (e.target === el) closeRef.current();
     };
+    // Si se cierra por otro camino (nativo), el scroll también se libera.
+    el.addEventListener('close', syncScrollLock);
     el.addEventListener('cancel', onCancel);
     el.addEventListener('click', onClick);
     return () => {
+      el.removeEventListener('close', syncScrollLock);
       el.removeEventListener('cancel', onCancel);
       el.removeEventListener('click', onClick);
+      // Al desmontarse abierta (cambio de idioma, de mueble…), se cierra y libera el scroll.
+      if (el.open) closeDialog(el);
+      syncScrollLock();
     };
   }, []);
 
